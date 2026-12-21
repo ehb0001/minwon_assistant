@@ -102,9 +102,9 @@ export function useRerun(cid: string, steps: any[] | undefined, onNotice: (n: Ex
         return;
       }
       const label = ordered(cur.current).map((k) => NAME[k]).join("·");
-      if (x.status === "stage") onNotice({ head: `다시 돌리는 중: ${NAME[x.stage as Key] || x.stage} 단계를 마쳤습니다.`, text: "" });
-      if (x.status === "done") onNotice({ head: `다시 돌리기를 마쳤습니다. ${label ? label + " 단계를 " : ""}새로 만들었습니다.`, text: "" });
-      if (x.status === "error") onNotice({ head: "다시 돌리기가 실패했습니다. 마치지 못한 단계는 전의 결과 그대로입니다.", text: x.error || "" });
+      if (x.status === "stage") onNotice({ head: `${NAME[x.stage as Key] || x.stage} 단계를 마쳤습니다.`, text: "" });
+      if (x.status === "done") onNotice({ head: `${label ? label + " 단계를 " : ""}모두 마쳤습니다.`, text: "" });
+      if (x.status === "error") onNotice({ head: "모델 돌리기가 실패했습니다. 마치지 못한 단계는 전의 결과 그대로입니다(처음 돌린 민원이면 비어 있음).", text: x.error || "" });
       // 결과는 저장 층이 같은 알림의 part로 끼움(store.applyPart) → steps가 바뀌면 위 효과가 덮개를 맞춤
     });
     return () => es.close();
@@ -154,7 +154,7 @@ export function FailNote({ k, failed }: { k: string; failed: Key[] }) {
   return (
     <div role="status" data-run-failed={ks.join(",")} className="flex shrink-0 items-center gap-2 border-b border-[#f3c4c4] bg-[#fdf0f0] px-[2.1875rem] py-2 text-sm font-medium text-g900">
       <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-red-ink" />
-      다시 돌리기가 실패해 {ks.map((s) => NAME[s]).join("·")} 단계는 전 결과입니다. 앞 단계와 안 맞을 수 있으니 모델 돌리기에서 다시 돌리세요.
+      모델 돌리기가 실패해 {ks.map((s) => NAME[s]).join("·")} 단계는 새 결과가 없습니다. 앞 단계와 안 맞을 수 있으니 모델 돌리기에서 그 단계부터 돌리세요.
     </div>
   );
 }
@@ -175,7 +175,7 @@ export function RerunButton({ cid, onNotice, edited, run }: { cid: string; onNot
       .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
       .then(({ ok, d }) => {
         if (!ok || !d.run_id) { run.end(); onNotice({ head: `다시 돌리기를 시작하지 못했습니다: ${d.error || "서버 오류"}`, text: "" }); return; }
-        onNotice({ head: `${label} 단계를 다시 돌리는 중입니다. 끝나면 새 결과로 다시 읽습니다.`, text: "" });
+        onNotice({ head: `${label} 단계를 돌리는 중입니다. 단계를 마칠 때마다 결과가 바로 보입니다.`, text: "" });
       })
       .catch(() => { run.end(); onNotice({ head: "다시 돌리기를 시작하지 못했습니다: 서버에 연결하지 못했습니다.", text: "" }); });
   };
@@ -183,13 +183,13 @@ export function RerunButton({ cid, onNotice, edited, run }: { cid: string; onNot
     const label = picked.map((k) => NAME[k]).join("·");
     if ((window as any).DEPT_API) return goServer(picked, label);
     setOpen(false); run.begin(picked);
-    onNotice({ head: `${label} 단계를 다시 돌리는 중입니다(dev). 끝나면 알려 드립니다.`, text: "" });
+    onNotice({ head: `${label} 단계를 돌리는 중입니다(dev). 끝나면 알려 드립니다.`, text: "" });
     timer.current = window.setTimeout(() => {
       const at = Date.now(), next = { ...(readAll()[cid] || {}) };
       picked.forEach((k) => { next[k] = at; });
       try { localStorage.setItem(KEY, JSON.stringify({ ...readAll(), [cid]: next })); } catch { /* 저장 못 해도 알림은 띄움 */ }
       setRuns(next); run.end(); timer.current = null;
-      onNotice({ head: `다시 돌리기를 마쳤습니다(dev). ${label} 단계를 새로 만들었습니다.`, text: "" });
+      onNotice({ head: `${label} 단계를 모두 마쳤습니다(dev).`, text: "" });
     }, FAKE_MS);
   };
 
