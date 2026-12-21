@@ -66,9 +66,10 @@ function staffFiles(): Plugin {
     transformIndexHtml: {
       order: "post",
       handler(html, ctx) {
-        // 개발 서버는 module 그대로 + API 켬 표시(store_core.js가 window.DEPT_API를 보고 서버에도 알림, 12-12)
-        if (!ctx.bundle) return html.replace("<head>", "<head>\n    <script>window.DEPT_API = true;</script>");
-        return html
+        // API 켬 표시(store_core.js가 window.DEPT_API를 보고 서버에도 알림, 12-12). 12-21: 빌드판도 같은 주소의 백엔드 /api로만 자료를 받으므로 함께 붙임
+        const api = html.replace("<head>", "<head>\n    <script>window.DEPT_API = true;</script>");
+        if (!ctx.bundle) return api;  // 개발 서버는 module 그대로
+        return api
           .replace(/<script type="module" crossorigin src=/g, "<script defer src=")
           .replace(/<link rel="stylesheet" crossorigin href=/g, '<link rel="stylesheet" href=');
       },

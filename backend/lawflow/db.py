@@ -8,7 +8,7 @@
 - 다시 돌리면 결과 표만 고침: 키(y·id)가 같은 행은 값을 새 값으로(init과 같으면 state "init", 다르면 "수정됨"),
   새 결과에 없는 행은 init에 있던 것이면 "삭제됨", 아니면(담당자·지난 다시 돌리기가 더한 행) 뺌, 새로 생긴 행은 "수정됨"으로 더함.
   다시 돌린 단계의 담당자 수정은 덮여 사라지므로 화면이 다시 돌리기 전에 알린다. 다시 돌리지 않은 단계는 그대로(화면이 '구버전' 표시).
-- 흐름 상태(민원 처리 단계·부서·담당·기한·이력, 글 없음)는 같은 폴더 cases.jsonl·알림은 notes.jsonl — 화면 서버(site/dept/app/dev_api.ts)만 씀.
+- 흐름 상태(민원 처리 단계·부서·담당·기한·이력, 글 없음)는 같은 폴더 cases.jsonl·알림은 notes.jsonl — API 서버(backend/api/store.py)만 씀.
 - 줄 아이디 = 법에 적힌 자리 '요지|법령|제26조제4항제1호가목'(별표 줄은 '요지|법령|별표 13|b12', bN = 항목 첫 줄 번호).
   다시 돌려도 같은 줄은 같은 아이디라 값을 맞춰 덮을 수 있다. 같은 줄이 두 번 뽑히면 한 행(앞의 것). 차례는 ord 칸.
   초안 글의 [1-3]은 초안 재료 차례 번호 → drafts 행 '줄' 칸 {"1-3": 줄 아이디}가 어느 줄인지 적어 둔다.
@@ -58,8 +58,11 @@ def line_id(y, x: dict) -> str:
     없으면(12-13 전 결과) 줄 글로 찾음(lawdata.line_paths, 같은 글 줄이 둘이면 앞 자리). 조를 못 찾으면 '제N조|aK-L'(그 회차 표지)."""
     from .lawdata import art_no, line_paths
     law = re.sub(r"\s", "", x["law"])
+    # 1) 별표 줄: '요지|법령|별표 N|bK'(bK = 그 항목 첫 줄 표지)
     if str(x["art"]).startswith("별표"): return f"{y}|{law}|{x['art']}|{x.get('tag')}"
+    # 2) 줄 고르기가 붙인 자리(pos)가 있으면 그것
     if x.get("pos"): return f"{y}|{law}|{x['pos']}"
+    # 3) 옛 결과: 조문 글로 자리를 찾고, 못 찾으면 '제N조|표지'
     no = str(x["art"]).rsplit(":", 1)[-1]
     return f"{y}|{law}|" + (line_paths(x["law"], no).get(str(x["line"]).strip()) or f"{art_no(no)}|{x.get('tag')}")
 
@@ -160,7 +163,7 @@ def _arts(cid, r):
     root = 그 조를 찾아낸 뿌리 법령."""
     out = []
     for y, v in (r.get("yoji") or {}).items():
-        root_of = {a: rt for rt, arts in (v.get("per_root") or {}).items() for a in arts}
+        root_of = {a: rt for rt, arts in (v.get("per_root") or {}).items() for a in arts}   # 조 → 그 조를 찾아낸 뿌리 법령
         out += [_row(cid, int(y), a, {"art": a, "kind": "조", "root": root_of.get(a)}) for a in v.get("arts") or []]
         out += [_row(cid, int(y), a, {"art": a, "kind": "정의", "root": root_of.get(a)}) for a in v.get("defs") or []]
     return {"arts": out}
@@ -174,6 +177,7 @@ def _lines(cid, r):
     for y, v in (r.get("yoji") or {}).items():
         seen = set()
         def add(ai):
+            """줄 하나를 L에 더함(같은 줄 아이디가 이미 있으면 건너뜀). ord = 더한 차례."""
             i = line_id(y, ai)
             if i in seen: return
             seen.add(i); L.append(_row(cid, int(y), i, ai | {"ord": len(seen)}))
@@ -257,6 +261,9 @@ def save(db: str | Path, cid: str, stage: str, r: dict, note: dict | None = None
     """한 민원의 한 단계 결과를 표들에 쓴다. 그 단계 원본(init.jsonl 줄)이 없거나 fresh면 원본으로 씀(init 줄 + 결과 표 state "init"),
     아니면 결과 표만 덮어씀(_put). steps 행은 늘 갈아 끼움(기록). stage='input'이면 r = 민원 원본(complaints 표, state 없음)."""
     db = Path(db)
+    # 쓰는 차례: (원본이 없으면) init 줄 → 결과 표들(표마다 따로) → 맨 끝에 steps 행.
+    #  표마다 잠금·갈아 끼우기를 따로 하므로 중간에 죽으면 표 일부만 새 값일 수 있다. 이때 steps는 마침(done)으로 바뀌지 않아
+    #  API 서버가 그 단계를 실패로 표시하고(runner.fail_left), 그 단계를 다시 돌리면 init과 견줘 맞춰 덮는다.
     # 민원 원본은 complaints 표에 그대로
     if stage == "input":
         _replace(db, "complaints", lambda x: x["cid"] == cid, [{"cid": cid} | {k: v for k, v in r.items() if k != "id"}])
@@ -299,14 +306,16 @@ def set_status(db: str | Path, cid: str, stages: list[str], status: str, only: t
 def set_value(db: str | Path, table: str, cid: str, key: dict, value: dict | None, by: str, at) -> None:
     """한 행의 값을 고침(담당자 고침을 파이썬에서 쓸 때). key = 그 행을 가리키는 칸들(예: {"y": 2} 또는 {"y": 1, "id": "1|축산법|제26조제1항"}),
     value = 값 칸 전체(None이면 뺌 = state "삭제됨"), by = 고친 사람 id 또는 "ai", at = 시각.
-    맞는 행이 없으면 더한 행으로 붙임(state "수정됨"). 화면 서버(site/dept/app/dev_api.ts)도 같은 규칙으로 씀."""
+    맞는 행이 없으면 더한 행으로 붙임(state "수정됨"). API 서버(backend/api/store.py edit_table)도 같은 규칙으로 씀."""
     db = Path(db); p = db / f"{table}.jsonl"
-    with _LOCK:
+    with _LOCK:                                   # 읽기 → 고치기 → 쓰기를 한 번에(다른 스레드가 사이에 못 씀)
         rows, hit = _read(p), False
+        # 1) key가 맞는 행: 값을 바꾸고 수정됨, value가 None이면 값은 두고 삭제됨
         for i, r in enumerate(rows):
             if r["cid"] == cid and all(r.get(k) == v for k, v in key.items()):
                 rows[i] = (r if value is None else {k: r[k] for k in KEYS if k in r} | value) | {"state": "삭제됨" if value is None else "수정됨", "by": by, "at": at}
                 hit = True
+        # 2) 맞는 행이 없으면 더한 행으로
         if not hit and value is not None: rows.append({"cid": cid} | key | value | {"state": "수정됨", "by": by, "at": at})
         db.mkdir(parents=True, exist_ok=True); _write(p, rows)
 

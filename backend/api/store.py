@@ -117,6 +117,7 @@ def save() -> None:
     """메모리 흐름 상태 → DB cases.jsonl·notes.jsonl(알림 id는 1부터 차례로 다시 붙임)."""
     with LOCK:
         S = _S or {"items": {}, "notes": []}
+        # 두 파일을 차례로 씀. 파일마다는 한 번에 갈아 끼우지만, 둘 사이에 서버가 죽으면 cases는 새것·notes는 옛것일 수 있음
         write_jsonl(DB / "cases.jsonl", [{"cid": c, **it} for c, it in S["items"].items()])
         write_jsonl(DB / "notes.jsonl", [{"id": i + 1, **n} for i, n in enumerate(S["notes"])])
 
@@ -187,7 +188,7 @@ def table(t: str) -> list[dict]:
 
 
 def put_table(t: str, xs: list[dict]) -> None:
-    """DB 표 하나를 통째로 씀."""
+    """DB 표 하나를 통째로 씀. 잠금은 잡지 않음 — 읽고 고쳐 쓰는 쪽(edit_table·put_review·runner.fail_left)이 LOCK 안에서 부름."""
     write_jsonl(DB / f"{t}.jsonl", xs)
 
 
@@ -284,9 +285,10 @@ _data_js: dict | None = None       # 옛 민원 자료(data.js) 줄별 캐시 {'
 def data_js() -> dict:
     """옛 민원 자료(.env STAFF_DATA_JS)의 'window.X = …;' 줄들 → {X: 값}. 서버만 읽고 화면엔 필요한 것만 나눠 줌. 파일이 없으면 {}."""
     global _data_js
-    if _data_js is None:
+    if _data_js is None:                              # 한 번 읽으면 캐시
         out = {}
         if STAFF_DATA.is_file():
+            # 'window.STAFF = [...];' 꼴 줄만: 이름 = 값(JSON, 끝 ; 뺌)
             for line in STAFF_DATA.read_text(encoding="utf-8").split("\n"):
                 if line.startswith("window.") and "=" in line:
                     k, v = line[len("window."):].split("=", 1)
@@ -369,7 +371,8 @@ def _work_names(work: str | None) -> list[dict]:
     if not work:
         return []
     out = []
-    for w in re.split(r"\s+/\s+", work):
+    for w in re.split(r"\s+/\s+", work):          # 업무는 ' / '로 나뉨
+        # '이름(짚은 원문) → 까닭' 꼴이면 이름만, 꼴이 다르면 통째로 이름
         m = re.match(r"^([^(]*)\((.*)\)\s*→\s*([\s\S]*)$", w)
         out.append({"name": (m.group(1) if m else w).strip()})
     return out
@@ -385,6 +388,7 @@ def list_rows(cids: list[str]) -> list[dict]:
       dept = 옛 자료의 추천 부서 / seed_flow = 흐름 상태(cases 표, 글 없음)"""
     want = set(cids)
     def group(t: str) -> dict[str, list]:
+        """표 t에서 고른 민원(want) 행만 민원 번호별로 모음 → {cid: [행…]}."""
         g: dict[str, list] = {}
         for r in read_jsonl(DB / f"{t}.jsonl"):
             if r.get("cid") in want:
@@ -424,14 +428,16 @@ def works_of(names: list[str]) -> set[str]:
     """업무 이름들 → 소관 업무 묶음(화면 worksOf와 같음). 아무것도 안 맞으면 빈 set."""
     out = set()
     for name in names:
-        for x in re.split(r",|또는", str(name or "")):
+        for x in re.split(r",|또는", str(name or "")):   # 한 이름에 업무가 여럿이면 쉼표·'또는'으로 나눔
             t = x.strip()
             if not t:
                 continue
+            # 1) 묶음 이름으로 시작하면 그 묶음
             head = next((k for k in [QA, *[k for k, _ in WORKS]] if t.startswith(k)), None)
             if head:
                 out.add(head)
                 continue
+            # 2) 아니면 묶음마다 정한 낱말(WORKS 정규식)이 들어 있는 첫 묶음
             hit = next((k for k, rx in WORKS if re.search(rx, t)), None)
             if hit:
                 out.add(hit)

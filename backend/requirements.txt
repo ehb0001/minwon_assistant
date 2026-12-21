@@ -1,9 +1,15 @@
+# 판 고정(2026-12-21, 이 판으로 돌려 확인함). Python 3.12.2
 # API 서버
-fastapi>=0.110
-uvicorn>=0.29
+fastapi==0.168.2
+starlette==1.10.0
+uvicorn==0.58.0
 # lawflow·검색(rag)
-anthropic
-numpy
-kiwipiepy
-rank_bm25
-sentence-transformers
+anthropic==2.6.0
+numpy==1.26.4
+kiwipiepy==0.24.0
+rank_bm25==0.2.2
+sentence-transformers==6.1.0   # 재순위(KURE). torch==2.5.1 · transformers==5.17.0 위에서 확인
+torch==2.5.1
+transformers==5.17.0
+# 시험(tests/)
+pytest==7.4.4

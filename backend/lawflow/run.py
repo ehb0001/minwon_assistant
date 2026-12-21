@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import db, draft, extract, kbsearch, law_lines, law_search, lawdata, past, repeat, scope, verify
+from . import db, draft, extract, kbsearch, law_lines, law_search, lawdata, llm, past, repeat, scope, verify
 from .common import cfg, prompt
 from .llm import ask
 
@@ -244,6 +244,7 @@ def _run_stages(out, cid, doc, plan, put, mark, meta, d) -> None:
     """_run_plan의 몸통(기준일 안에서 돎)."""
     for st in plan:
         mark([st], "run")
+        llm.take_served()  # 앞 단계에서 남은 것 비움
         if st == "yoji":
             r = stage_yoji(doc)
         elif st == "scope":
@@ -271,6 +272,7 @@ def _run_stages(out, cid, doc, plan, put, mark, meta, d) -> None:
                 r = draft.write(doc, rows, mats, [load_annex_notes(out, cid, j, mats[j - 1]) for j in range(1, len(rows) + 1)])
         if st in ("roots", "arts", "lines", "draft"): r.setdefault("log", {})["법령 기준일"] = d or "현행"
         if st == "draft" and isinstance(r.get("check"), list): r["check"] = r["check"] + later_changes(out, cid, d)
+        r.setdefault("log", {})["served"] = llm.take_served()  # 12-21: 실제로 답한 모델 {이름: 횟수} → steps extra.served
         # 마친 시각을 붙여 표에 씀(다음 단계는 표에서 다시 읽음)
         meta["stages"][st] = (r.get("log") or {}) | {"done": _now()}
         put(st, r, meta["stages"][st])

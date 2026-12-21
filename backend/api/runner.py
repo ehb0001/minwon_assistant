@@ -34,13 +34,15 @@ KST = timezone(timedelta(hours=9))
 def fail_left(cid: str | None = None) -> int:
     """steps 표에서 status가 wait·run으로 남은 행을 fail로(cid 주면 그 민원만). 파이썬이 끝났는데 남은 것 = 죽거나 멈춘 것.
     반환 = 바꾼 행 수"""
-    with store.LOCK:
+    with store.LOCK:                     # 읽기 → 고치기 → 쓰기를 API 요청과 겹치지 않게
         rs = store.table("steps")
         n = 0
+        # 1) 아직 기다림·도는 중으로 남은 행을 실패로
         for r in rs:
             if (not cid or r.get("cid") == cid) and r.get("status") in ("wait", "run"):
                 r["status"] = "fail"
                 n += 1
+        # 2) 바꾼 것이 있을 때만 다시 씀
         if n:
             store.put_table("steps", rs)
         return n
@@ -60,6 +62,7 @@ def held_of(cid: str) -> bool:
 
 def note_to(me: dict, cid: str, kind: str) -> None:
     """다시 돌린 사람에게 알림 하나(notes.jsonl에 쓰고 SSE note로 그 사람에게만)."""
+    # 1) 메모리 알림 목록에 더하고 저장, 2) 알림 번호(= 목록 길이)로 그 사람에게만 보냄
     S, at = store.state(), store.now_ms()
     S["notes"].append({"to": me["dept"], "toUser": me["id"], "by": None, "cid": cid, "kind": kind, "at": at, "read": False})
     store.save()

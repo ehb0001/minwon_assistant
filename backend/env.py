@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent  # handoff/
-PATH_KEYS = ("DB_DIR", "STAFF_DATA_JS", "LAWFLOW_DB", "LAWFLOW_BACKUP", "LAWS_DIR", "KB_DIR", "REFS_TITLES", "COMPLAINTS_FILE", "LAWFLOW_DATA")
+PATH_KEYS = ("DB_DIR", "STAFF_DATA_JS", "LAWFLOW_DB", "LAWFLOW_BACKUP", "LAWS_DIR", "KB_DIR", "REFS_TITLES", "COMPLAINTS_FILE", "LAWFLOW_DATA", "FRONTEND_DIST")
 
 
 def _load(f: Path = ROOT / ".env") -> None:

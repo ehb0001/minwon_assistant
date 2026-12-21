@@ -31,6 +31,7 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 
 from . import dev, events, flow, runner, store
@@ -48,11 +49,13 @@ LAW_TIER = ["", "시행령", "시행규칙"]                             # 뿌�
 class ApiError(Exception):
     """처리 함수 안에서 바로 실패 응답을 내고 싶을 때(던지면 {"error"}로 바뀜)."""
     def __init__(self, code: int, msg: str, **extra):
+        """code = HTTP 상태 번호, msg = 화면에 띄울 까닭, extra = 오류 몸통에 더 실을 칸."""
         self.code, self.msg, self.extra = code, msg, extra
 
 
 @app.exception_handler(ApiError)
 async def _api_error(_req: Request, e: ApiError):
+    """경로 안 어디서든 raise ApiError(…)를 하면 여기로 와서 {"error": 까닭, …extra} 몸통과 그 상태 번호로 돌려줌."""
     return err(e.code, e.msg, **e.extra)
 
 
@@ -112,10 +115,13 @@ def need_case(cid: str) -> dict:
 async def body_of(req: Request) -> dict:
     """요청 몸통 JSON(비었으면 {}). 64KB를 넘거나 JSON이 아니면 400."""
     raw = await req.body()
+    # 1) 크기 제한(64KB)
     if len(raw) > 65536:
         raise ApiError(400, "몸통이 너무 큼")
+    # 2) 빈 몸통은 빈 dict
     if not raw.strip():
         return {}
+    # 3) JSON 풀기. dict가 아니면(목록·글자) 빈 dict로 봄
     try:
         b = json.loads(raw)
     except ValueError:
@@ -137,7 +143,9 @@ def emit_after(cid: str, act: str, dept_before: str | None, notes_before: int) -
     """흐름 동작 뒤 알림: 바뀐 민원(case)을 고객소통처·그 전후 부서에, 새로 생긴 알림(note)을 받는 부서(개인 알림이면 그 사람)에."""
     S = store.state()
     after, at = S["items"][cid].get("dept"), store.now_ms()
+    # 1) 민원이 바뀌었다는 case 알림: 고객소통처 + 동작 전 부서 + 동작 뒤 부서(배정·반려로 부서가 바뀌면 둘 다 알아야 함)
     events.emit("case", {"cid": cid, "act": act, "at": at}, lambda a: a["dept"] in (flow.DESK, dept_before, after))
+    # 2) 이번 동작으로 새로 생긴 알림(notes_before 뒤)마다 note 알림: 받는 부서, 개인 알림이면 그 사람에게만
     for i, n in enumerate(S["notes"][notes_before:]):
         events.emit("note", {"id": notes_before + i + 1, "cid": n["cid"], "kind": n["kind"], "at": n["at"], "by": n.get("by"), "toUser": n.get("toUser")},
                     lambda a, n=n: a["dept"] == n["to"] and (not n.get("toUser") or a["id"] == n["toUser"]))
@@ -266,9 +274,11 @@ def _my_note(req: Request, nid: int) -> tuple[dict, dict]:
     """알림 번호 → (알림, 나). 없으면 404, 내 부서(개인 알림이면 나)에게 온 것이 아니면 403."""
     who = need_login(req)
     notes = store.state()["notes"]
+    # 1) 알림 번호는 1부터(notes.jsonl 차례) — 범위 밖이면 없는 알림
     if not (1 <= nid <= len(notes)):
         raise ApiError(404, "알림 없음")
     n = notes[nid - 1]
+    # 2) 내 부서로 온 알림이고, 개인 알림이면 받는 사람이 나인지
     if n.get("to") != who["dept"] or (n.get("toUser") and n["toUser"] != who["id"]):
         raise ApiError(403, "권한이 없습니다")
     return n, who
@@ -365,10 +375,12 @@ async def search(req: Request, q: str = "", limit: int = 12):
     """GET /api/search?q=…&limit=12 — 다른 민원 열기 찾기: 번호·제목에 찾는 말이 든 민원(빈칸·대소문자 무시, 내가 볼 수 있는 것만).
     받는 값(쿼리): q = 찾는 말, limit = 최대 건수(1~50) / 출력: 200 [{id, title}] (민원 표 차례) / 401"""
     who = need_login(req)
+    # 1) 찾는 말에서 빈칸을 빼고 소문자로(빈 말이면 빈 목록)
     n = re.sub(r"\s+", "", q).lower()
     if not n:
         return ok([])
     S = store.state()
+    # 2) 내가 볼 수 있는 민원 중 번호나 제목(빈칸 뺌)에 그 말이 든 것, 3) 최대 건수로 자름
     out = [{"id": r["id"], "title": r["title"]} for r in flow.visible(S, store.rows(), who["dept"])
            if n in r["id"].lower() or n in re.sub(r"\s+", "", r["title"] or "").lower()]
     return ok(out[: max(1, min(limit, 50))])
@@ -479,6 +491,7 @@ async def new_case(req: Request):
         n["by"] = who["id"]
     store.save()
     # 민원 원문 행을 바로 씀(파이프라인이 요지 전에 같은 행을 다시 씀) → 목록·민원 열기가 곧바로 서버 자료로 보임
+    # 주의: store.LOCK 없이 complaints 표를 읽고 다시 씀. 다른 민원을 다시 돌리는 프로세스가 같은 표를 쓰는 순간과 겹치면 한쪽이 덮일 수 있음
     store.put_table("complaints", [r for r in store.table("complaints") if r.get("cid") != cid]
                     + [{"cid": cid, "title": title, "body": body, "received_at": received_at}])
     store.drop_rows()
@@ -601,6 +614,7 @@ def _edit_law(cid: str, b: dict, by: str, at: int) -> None:
     V = store.val_of                                         # 뺀 행도 값이 그대로 남아 키를 읽음
     root_key = lambda r: nos(re.sub(r"^root:", "", str(V(r).get("root") or "")))
     def art_key(r):
+        """조 행 → '법령|조 번호'(art 칸 'art:법령:조'에서 뒤 두 칸). 같은 조인지 견줄 때 씀."""
         p = str(V(r).get("art") or "").split(":")
         return f"{p[1] if len(p) > 1 else ''}|{p[2] if len(p) > 2 else ''}"
     line_key = lambda r: f"{nos(V(r).get('law'))}|{re.sub(r'^제|조$', '', str(V(r).get('art') or ''))}|{V(r).get('line')}"
@@ -841,3 +855,11 @@ app.include_router(dev.router)
 async def not_found(rest: str):
     """그 밖의 /api 주소 → 404 {"error": "없는 API"}."""
     return err(404, "없는 API")
+
+
+# ══ 화면 빌드판(npm run build 결과)을 같은 주소로 냄 ══
+# /api 경로를 다 등록한 뒤에 붙여야 /api가 먼저 잡힌다. 폴더가 없으면(빌드 전·개발 서버만 쓸 때) 붙이지 않는다.
+# 경로는 .env FRONTEND_DIST(없으면 frontend/app/dist). 화면 파일엔 민원 자료가 없고, 자료는 로그인 뒤 /api로만 준다.
+DIST = Path(os.environ.get("FRONTEND_DIST") or Path(__file__).resolve().parents[2] / "frontend" / "app" / "dist")
+if (DIST / "index.html").exists():
+    app.mount("/", StaticFiles(directory=DIST, html=True), name="app")
