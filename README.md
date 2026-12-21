@@ -87,5 +87,5 @@ http://127.0.0.1:8772/ 를 열고 왼쪽 아래에서 u01(고객소통처) 또�
 | [docs/프로젝트_소개.md](docs/프로젝트_소개.md) | 왜 만들었나, 설계 원칙, 사람 판정 체계, 결과 검증, 한계 |
 | [docs/관리자_안내.md](docs/관리자_안내.md) | 실행 조건·방법, 파이프라인 직접 돌리기, API, 비용, 점검, 파일 구성, 운영 전에 남은 일 |
 | [docs/담당자_사용법.md](docs/담당자_사용법.md) | 고객소통처·부서 담당자의 처리 순서, 검토 화면, 확인할 때 눈여겨볼 것 |
-| [frontend/README.md](frontend/README.md) · [backend/lawflow/README.md](backend/lawflow/README.md) | 화면 동작 · 파이프라인 단계와 지시문 |
-| 현장시험 계획(기술이전 꾸러미 `site/transfer/현장시험_계획.html`) | **인수 기준.** 기관이 이 판을 넘겨받았다고 볼 판단 기준과 시험 방법. 이 저장소에는 아직 없고, 꾸러미를 하나로 합칠 때 함께 넣는다 |
+| [CLAUDE.md](CLAUDE.md) · [backend/CLAUDE.md](backend/CLAUDE.md) · [frontend/CLAUDE.md](frontend/CLAUDE.md) | Claude(AI 코딩 도구)로 이어 고칠 때 읽는 지침: 지킬 규칙, db 다루기, 코드 구조, 함정 |
+| 현장시험 계획(`현장시험_계획.html`) | **인수 기준.** 기관이 이 판을 넘겨받았다고 볼 판단 기준과 시험 방법. 이 저장소에는 없고, 함께 넘기는 보관 묶음의 `2_문서`에 있다 |
