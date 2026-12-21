@@ -4,12 +4,12 @@
   법령에서 근거를 찾아 쓰는 공공기관 민원 답변 초안과 담당자 검토 화면
 
   <h3>
-    <a href="https://ehb0001.github.io/minwon_assistant/">프로젝트 페이지</a> &nbsp;|&nbsp;
+    <a href="docs/프로젝트_소개.md">프로젝트 페이지</a> &nbsp;|&nbsp;
     <a href="#실행-방법">실행 방법</a> &nbsp;|&nbsp;
     <a href="#담당자가-쓰는-법">담당자 사용법</a>
   </h3>
 
-  <a href="https://ehb0001.github.io/minwon_assistant/"><img src="docs/img/dashboard.jpg" alt="민원 답변 도우미 대시보드" width="100%"></a>
+  <a href="docs/프로젝트_소개.md"><img src="docs/img/dashboard.jpg" alt="민원 답변 도우미 대시보드" width="100%"></a>
 
 </div>
 
