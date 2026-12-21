@@ -72,7 +72,7 @@ def note_to(me: dict, cid: str, kind: str) -> None:
 def start(cid: str, stages: list[str], to: Callable[[dict], bool], doc: dict | None = None, me: dict | None = None, check: bool = False) -> str:
     """run.py를 띄우고 진행을 run 알림으로 보냄. 바로 run_id를 돌려주고, 도는 일은 이벤트 루프의 작업으로 이어짐.
     인자 cid = 민원 번호, stages = 돌릴 단계(차례대로), to = 알림 받을 사람, doc = 입력(새 민원처럼 DB에 아직 없을 때만),
-         me = 다시 돌린 사람(주면 단계 마칠 때·다 마침·실패 때 그 사람에게 note), check = 새 민원 접수(반복 의심이면 요지 전에 멈춤)"""
+         me = 다시 돌린 사람(주면 다 마침·실패 때 그 사람에게 note 한 번), check = 새 민원 접수(반복 의심이면 요지 전에 멈춤)"""
     run_id = secrets.token_hex(6)
     # 1) 입력 파일(민원 하나)을 임시 폴더에
     fd, tmp = tempfile.mkstemp(prefix=f"rerun_{run_id}_", suffix=".jsonl")
@@ -108,8 +108,7 @@ async def _run(cid, run_id, stages, to, tmp, started, me, check):
             store.drop_rows()                       # 이 민원 요약 행을 새 결과로 다시 만들게
             # 화면은 받은 표만 캐시에 든 이 민원 자료에 갈아 끼우고 다시 그림(store_core.js applyPart)
             events.emit("run", {"cid": cid, "run_id": run_id, "stage": st, "status": "stage", "at": store.now_ms(), "part": store.stage_part(cid, [st])}, to)
-            if me:
-                note_to(me, cid, f"모델 다시 돌리기: {STAGE_KO.get(st, st)} 단계 마침")
+            # 12-21 사용자 1: 단계마다 알림은 남기지 않음 — 알림은 아래 다 마침·실패 때 한 번만
         code = await proc.wait()
     except OSError as e:                            # 파이썬을 못 띄움
         lines, code = [str(e)], -1
@@ -137,4 +136,5 @@ async def _run(cid, run_id, stages, to, tmp, started, me, check):
     events.emit("run", {"cid": cid, "run_id": run_id, "stage": None, "status": "error" if bad else "done", "at": store.now_ms(), "error": tail,
                          "part": store.stage_part(cid, [])}, to)
     if me:
-        note_to(me, cid, "모델 다시 돌리기 실패" if bad else "모델 다시 돌리기 다 마침")
+        what = "새 민원 AI 돌리기" if check else "모델 다시 돌리기"   # 민원 넣기(check)와 다시 돌리기를 알림 글로 가름
+        note_to(me, cid, f"{what} 실패" if bad else f"{what} 다 마침")

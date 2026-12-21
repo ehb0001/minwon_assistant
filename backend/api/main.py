@@ -498,7 +498,7 @@ async def new_case(req: Request):
     emit_after(cid, "intake", None, notes_before)
     # 3) 파이프라인 띄움(알림은 고객소통처와 넣은 사람에게)
     run_id = runner.start(cid, runner.STAGES, lambda a: a["dept"] == flow.DESK or a["id"] == who["id"],
-                          {"id": cid, "title": title, "body": body, "received_at": received_at}, None, True)
+                          {"id": cid, "title": title, "body": body, "received_at": received_at}, who, True)  # 12-21 사용자 1: 넣은 사람에게도 다 마침·실패 알림
     store.drop_rows()
     return ok({"cid": cid, "run_id": run_id}, 202)
 
