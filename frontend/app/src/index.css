@@ -1,0 +1,145 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* 12-11 사용자 1: 기한 연장 입력란이 회색 — shadcn 부품의 dark:bg-input/30이 OS 다크 모드에서 켜졌음.
+   이 앱은 다크 테마가 없으니 dark:는 .dark 클래스가 붙을 때만(붙이는 곳 없음) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* DESIGN.md 토큰을 shadcn 이름표에 붙임. 부품은 shadcn 이름(primary·muted·accent…)으로만 색을 부르므로
+   여기만 바꾸면 부품 전체가 회색 + 파랑 하나 + 빨강(거절·틀림·오류)으로 바뀐다. */
+:root {
+  --g900: #1f2328;
+  --g800: #31363d;
+  --g700: #59636e;
+  --g600: #59636e;
+  --g400: #8c959f;
+  --g300: #d1d9e0;
+  --g100: #eaeef2;
+  --g50: #f6f8fa;
+  --blue: #1b64da;
+  --blue-hover: #1957c2;
+  --red-ink: #d22030;
+  --green: #0b8a52;
+  --amber-ink: #8a5300;
+  --sel: #eef1f4;
+  --line: #e6e9ed;
+  --input-line: #7d8794;
+
+  --radius: 6px;
+  --background: #ffffff;
+  --foreground: var(--g800);
+  --card: #ffffff;
+  --card-foreground: var(--g800);
+  --popover: #ffffff;
+  --popover-foreground: var(--g800);
+  --primary: var(--blue);
+  --primary-foreground: #ffffff;
+  --secondary: var(--g100);
+  --secondary-foreground: var(--g900);
+  --muted: var(--g50);
+  --muted-foreground: var(--g700);
+  --accent: var(--sel);
+  --accent-foreground: var(--g900);
+  --destructive: var(--red-ink);
+  --border: var(--line);
+  --input: var(--input-line);
+  --ring: var(--blue);
+}
+
+@theme inline {
+  --font-sans: "Plex KR", "IBM Plex Sans KR", "Malgun Gothic", sans-serif;
+
+  /* 글자 크기 여섯 단계(13/15/17/20/24/30px을 rem으로, 기준 90%라 실제는 그 0.9배, 12-05 plan_1205b: 제목 단계를 확실히 벌림). shadcn 부품이 쓰는 text-xs·sm·base를 그대로 이 단계에 얹는다 */
+  --text-*: initial;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.55;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.7;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.45;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.4;
+  --text-2xl: 1.875rem;
+  --text-2xl--line-height: 1.3;
+  /* 12-16 사용자 1: 창 속 민원 제목·요지 글·본문(원문·초안·담당자 답변)은 한 단계 더 작게(각 2xl·base의 90%) */
+  --text-ptitle: 1.6875rem;
+  --text-ptitle--line-height: 1.4;
+  --text-pbody: 0.95625rem;
+  --text-pbody--line-height: 1.7;
+
+  /* 모서리 4·6·8px. 알약 모양은 만들지 않는다 */
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+
+  /* 그림자는 겹쳐 뜨는 것(팝오버·툴팁)에만 */
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, .12), 0 2px 6px rgba(0, 0, 0, .05);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, .12), 0 2px 6px rgba(0, 0, 0, .05);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-g900: var(--g900);
+  --color-g800: var(--g800);
+  --color-g700: var(--g700);
+  --color-g600: var(--g600);
+  --color-g400: var(--g400);
+  --color-g300: var(--g300);
+  --color-g100: var(--g100);
+  --color-g50: var(--g50);
+  --color-blue: var(--blue);
+  --color-blue-hover: var(--blue-hover);
+  --color-red-ink: var(--red-ink);
+  --color-green: var(--green);
+  --color-amber-ink: var(--amber-ink);
+  --color-sel: var(--sel);
+  --color-line: var(--line);
+}
+
+@layer base {
+  * { @apply border-border; }
+  /* 12-16 사용자 1: 화면 전체를 크롬 90% 보기 크기로 — 글자·간격·상자가 모두 rem이라 여기 하나로 같이 줄어듦 */
+  html { font-size: 90%; }
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-background text-foreground font-sans text-sm;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  ::selection { background: #b6e3ff; }
+}
+
+/* 초안 판면 문단: 지금 단계만 또렷하게 */
+.sheet-par { transition: opacity .25s ease; }
+.sheet-par[data-dim="true"] { opacity: .32; }
+@media (prefers-reduced-motion: reduce) { .sheet-par { transition: none; } }
+
+/* 원문 자리 강조(안 걸린 문장을 누르면 그 자리를 잠시): 면은 잠깐만, 그 뒤 원래대로 */
+.origin-sent { transition: background-color .6s ease; }
+.origin-sent[data-flash] { background-color: var(--sel); box-shadow: 0 0 0 2px var(--sel); transition: none; }
+@media (prefers-reduced-motion: reduce) { .origin-sent { transition: none; } }

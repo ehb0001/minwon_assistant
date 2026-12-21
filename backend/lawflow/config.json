@@ -1,0 +1,81 @@
+{
+ "llm": {
+  "memo": "",
+  "설명": "같은 모델·지시문·입력이면 처음 출력을 다시 씀(결 고정, 12-14). 켜려면 memo에 runs/cache/llm_memo.jsonl, 빈 값이면 끔. 흔들림 시험은 LAWFLOW_FRESH=1"
+ },
+ "설명": "법 기반 파이프라인(lawflow)의 단계별 모델·지시문 판. 지시문은 lawflow/prompts/<이름>.md(채택판 복사, 2026-12-07). 판을 바꾸면 이 파일과 prompts/만 고친다. 채택 근거: config/adopted.json '새 실행판 (63장)'·'법 조문 나무 검색', 과거 민원 찾기 v6(사용자 12-07), 초안 s7(사용자 12-07) + 참고 법령 뺌(draft_s7b: 지시문 한 문장만 고침, 사용자 12-07).",
+ "data": {
+  "laws_dir": "",
+  "설명": "법령 원문 폴더는 handoff/.env LAWS_DIR(common.cfg가 laws_dir에 넣음). config의 \"data/…\" 경로(꼬리표·요약·게시판 목록)는 handoff/.env LAWFLOW_DATA(db/lawflow_data) 기준. 과거 요지·창고 파일(past yoji_file·stock_file)은 source \"stock\"일 때만 쓰며 지금은 없음(source db). law_date = 법령 기준일: '접수일'(기본, 그날 시행 중이던 판)·'오늘'·'현행'(12-14 전 동작). 판은 versions/(law_refresh.py로 받음).",
+  "law_date": "접수일"
+ },
+ "yoji": {
+  "model": "opus",
+  "prompt": "extract_v6d"
+ },
+ "scope": {
+  "model": "opus",
+  "prompt": "relevance"
+ },
+ "past": {
+  "model": "sonnet",
+  "prompt": "past_pick_v6",
+  "n": 10,
+  "source": "db",
+  "db": "",
+  "yoji_file": "data/past_yoji.jsonl",
+  "stock_file": "data/past_stock.jsonl"
+ },
+ "past 설명": "source: 과거 민원 후보를 어디서 읽나. db = DB 표(db 폴더의 complaints·yoji·answers·drafts·cases, 12-13 사용자 1), stock = 따로 만든 두 파일. 12-13 묶음 실행이 끝나면 db로 바꿈(도는 중에 바꾸면 같은 시험 58건 안에서 후보가 달라짐).",
+ "repeat": {
+  "th": 0.5,
+  "min_prior": 2,
+  "설명": "반복 의심(모델 없음): 새 민원 제목+본문 글자 3개 묶음을 DB complaints 표의 접수가 앞선 민원과 자카드로 견줘 th 이상이 min_prior건 이상이면 요지 전에 멈춤(--repeat-check, 화면 새 민원 접수 때만). 0.5는 옛 repeat.py 값(CONSTRAINTS 35장)."
+ },
+ "kb": {
+  "model": "opus",
+  "prompt": "kb_pick_v1",
+  "k": 2,
+  "n_cand": 12,
+  "mtrace_posts": "data/mtrace_posts.jsonl",
+  "설명": "참고 자료(공개 자료): 로컬 찾기(bge-m3+BM25→KURE) 상위 n_cand개(쓸 수 없는 조각 뺌)에서 모델이 요지마다 최대 k개(0~2) 고르고 까닭을 단다(12-14 사용자 1: Opus, 3개 말고 1~2개). kbsearch.py"
+ },
+ "roots": {
+  "model": "sonnet",
+  "prompt": "law_pick_root_v2zb",
+  "labels": "data/law_tree_labels_v10.json",
+  "quotes": [
+   "근거",
+   "이해"
+  ],
+  "n_root": 3
+ },
+ "arts": {
+  "model": "sonnet",
+  "prompt": "law_pick_art_v2u",
+  "summary": "data/law_tree_summary_v3.json",
+  "k_art": 5,
+  "max_out": 15,
+  "mode": "fam",
+  "fam_prompt": "law_pick_fam_v1",
+  "famart_prompt": "law_pick_famart_v1",
+  "k_fam": 4,
+  "max_fam": 6,
+  "k_out": 5,
+  "body_art": 1500,
+  "body_fam": 12000,
+  "annex_head": 300,
+  "설명": "mode=fam(12-16 사용자 1): 가족 고르기 판(CONSTRAINTS 64장, 팀원 famx 상위5) — 가족 목차에서 요지마다 k_fam가족 → 뿌리 차례로 번갈아 max_fam가족 본문 펼쳐 조 k_out개 + 법률 정의 조. prompt·k_art·max_out은 mode를 빼면 쓰는 옛 판(v2u)"
+ },
+ "lines": {
+  "model": "sonnet",
+  "prompt": "law_lines_v8",
+  "annex_prompt": "law_lines_annex_v8",
+  "annex_max": 20000
+ },
+ "draft": {
+  "model": "opus",
+  "prompt": "draft_s13g",
+  "templates": "templates.json"
+ }
+}

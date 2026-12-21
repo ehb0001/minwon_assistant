@@ -1,0 +1,20 @@
+# 민원 원문·법령·색인·결과 DB: 커밋하지 않음(따로 넘김)
+db/
+# 민원 원문(화면용)
+frontend/staff/data.js
+# 과거 민원에서 뽑은 요지·창고(민원 내용)
+backend/lawflow/data/past_yoji.jsonl
+backend/lawflow/data/past_stock.jsonl
+# 비밀
+.env
+.env.*
+!.env.example
+*.pem
+# 빌드·의존성·캐시
+node_modules/
+dist/
+*.tsbuildinfo
+__pycache__/
+*.pyc
+backend/lawflow/runs/
+backend/lawflow/results/

@@ -1,0 +1,9 @@
+# API 서버
+fastapi>=0.110
+uvicorn>=0.29
+# lawflow·검색(rag)
+anthropic
+numpy
+kiwipiepy
+rank_bm25
+sentence-transformers

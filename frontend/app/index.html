@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>민원 답변 검토</title>
+    <style>
+      /* 글꼴은 폴더 안 파일만(바깥 글꼴 안 씀). 700은 SemiBold 파일로 그림 */
+      @font-face { font-family: "Plex KR"; src: url("fonts/IBMPlexSansKR-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+      @font-face { font-family: "Plex KR"; src: url("fonts/IBMPlexSansKR-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+      @font-face { font-family: "Plex KR"; src: url("fonts/IBMPlexSansKR-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; }
+    </style>
+    <!-- 규칙 파일(빌드가 복사). 민원 자료는 여기서 부르지 않음 — 로그인 뒤 main.tsx가 /api/boot·/api/rows로 받음(12-20) -->
+    <script src="lawflow_rows.js"></script>
+    <script src="send.js"></script>
+    <script src="staff_core.js"></script>
+    <script src="hitl_core.js"></script>
+    <script src="demo_flow_core.js"></script>
+    <script src="store_core.js"></script>  <!-- 12-05 조각 2: 저장 층(옛 화면 localStorage 키·꼴 그대로, 판단 기록은 동작 함수에서 한 번) -->
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
