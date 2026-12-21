@@ -4,7 +4,7 @@
 // 범위: 본줄은 이어진 구간(시작~끝)만, 갈래(업무 판정·과거 민원)는 따로 켬. 손으로 고친 단계가 있으면 그 윗단계는 고를 수 없음(사용자 1) — 고친 단계 자체는 고를 수 있되 덮어써짐을 알림.
 // 개발 서버(DEPT_API)면 진짜로 돌림(POST …/rerun, 도는 상태는 DB steps status). 묶음(file://)은 가상: 몇 초 뒤 끝난 것으로 치고 내용은 옛 결과 그대로. 단계 설명은 나중에 채움(틀만).
 import * as React from "react";
-import { LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -62,7 +62,6 @@ type St = "wait" | "run" | "done";
 export type RunState = Partial<Record<Key, St>> | null;
 // 단계 → 그 결과가 보이는 창(목차). 줄 단계는 법령 창과 참고 자료(인용 조), 초안 단계는 초안·검토
 const TABS: Record<Key, string[]> = { yoji: ["요지"], scope: ["업무 판정"], past: ["과거 민원"], kb: ["참고 자료"], roots: ["법령"], arts: ["법령"], lines: ["법령"], draft: ["초안", "검토"] };
-const ST_NAME: Record<St, string> = { wait: "기다림", run: "도는 중", done: "마침" };
 const ordered = (s: RunState) => MAIN.concat(SIDE).filter((k) => s && s[k]).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
 const ORDER: Key[] = ["yoji", "scope", "past", "kb", "roots", "arts", "lines", "draft"];  // run.py ORDER(도는 차례)
 const fromSteps = (steps: any[] | undefined): RunState => {
@@ -117,18 +116,31 @@ export function useRerun(cid: string, steps: any[] | undefined, onNotice: (n: Ex
 /** 이 창(목차 k)을 덮어야 하나. Panes는 cover가 돌려준 것이 있으면 안쪽을 inert로 막으므로, 덮을 때만 RunCover를 넘겨야 함(요소는 늘 참) */
 export const covers = (k: string, st: RunState) => ordered(st).some((s) => TABS[s].includes(k));
 
-/** 창 덮개: 이 창(목차 k)에 보이는 단계 중 다시 도는 것(wait·run)이 있으면 뿌옇게 덮고 단계별 상태를 적음. 단계를 마치면 새 결과를 받아 걷힘. 없으면 null */
+/** 점 셋이 . → .. → ... 차례로 늘어남(움직임 줄이기를 켠 사람에게는 ...로 멈춤). 자리 폭은 늘 같아 글이 흔들리지 않음 */
+function Dots() {
+  const still = typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const [n, setN] = React.useState(still ? 3 : 1);
+  React.useEffect(() => {
+    if (still) return;
+    const t = window.setInterval(() => setN((x) => (x % 3) + 1), 500);
+    return () => window.clearInterval(t);
+  }, [still]);
+  return <span aria-hidden className="inline-block w-[1.2em] text-left">{".".repeat(n)}</span>;
+}
+
+/** 창 가림: 이 창(목차 k)에 보이는 단계 중 다시 도는 것(wait·run)이 있으면 본문 대신 가운데에 한 줄로 알림(로그인 안내 LoginFirst와 같은 글꼴).
+ *  도는 단계가 있으면 "○○ 단계를 돌리는 중입니다..."(점이 늘어남), 기다리기만 하면 "○○ 단계 차례를 기다리는 중입니다". 단계를 마치면 새 결과가 바로 그려짐. 없으면 null */
 export function RunCover({ k, st }: { k: string; st: RunState }) {
   const ks = ordered(st).filter((s) => TABS[s].includes(k));
   if (!ks.length) return null;
+  const now = ks.find((s) => st![s] === "run"), head = now || ks[0];
   return (
-    <div role="status" aria-live="polite" data-run-cover={k} className="absolute inset-0 z-20 grid place-items-center bg-white/75 backdrop-blur-[0.1875rem]">
-      <div className="px-6 text-center">{/* 12-13 사용자 1: 박스 없이 뿌연 덮개 위에 바로 */}
-        <p className="flex items-center justify-center gap-2 text-sm font-semibold text-g900">
-          <LoaderCircleIcon aria-hidden className="size-4 animate-spin text-blue motion-reduce:animate-none" />모델을 다시 돌리고 있는 중입니다
+    <div role="status" aria-live="polite" data-run-cover={k} className="absolute inset-0 z-20 flex items-center justify-center bg-white px-6">
+      <div className="text-center">{/* 12-21 사용자 1: 반투명 덮개·도는 원 대신 본문 자리에 안내 한 줄 */}
+        <p className="text-lg font-semibold tracking-[-0.02em] text-g900">
+          {now ? <>{NAME[head]} 단계를 돌리는 중입니다<Dots /></> : <>{NAME[head]} 단계 차례를 기다리는 중입니다</>}
         </p>
-        <p className="mt-1.5 text-xs text-g700">{ks.map((s) => `${NAME[s]} ${ST_NAME[st![s]!]}`).join(" · ")}</p>
-        <p className="mt-1 text-xs text-g600">단계를 마치면 이 창에 새 결과가 바로 보입니다.</p>
+        <p className="mt-2 text-sm text-g700">단계를 마치면 여기에 새 결과가 바로 보입니다.</p>
       </div>
     </div>
   );
