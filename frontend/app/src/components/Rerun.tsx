@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { ExtNotice } from "@/components/FlowLine";
 import { cn } from "@/lib/utils";
+import { store } from "@/lib/staff";
 import { Dev } from "@/dev/Dev";
 
 type Key = "yoji" | "roots" | "arts" | "lines" | "draft" | "scope" | "past" | "kb";
@@ -55,12 +56,10 @@ export function StaleNote({ cid, tab, edits, steps }: { cid: string; tab: string
 
 // ── 다시 돌리는 중 표시(12-13 사용자 1): 고른 단계의 창을 뿌옇게 덮고 "모델을 다시 돌리고 있는 중입니다" ──
 //  기준은 lawflow DB steps 표 행의 status(wait 기다림·run 도는 중·done 마침·fail 실패, run.py가 씀) → 새로고침해도 r.lf.steps로 다시 덮음.
-//  열어 둔 화면은 서버 run 알림(start·stage·done·error)으로 따라감. 다 끝나도(성공·실패) 저절로 다시 읽지 않고 덮개에 '새 결과 보기' 단추
-//  (12-13 사용자 1: 다시 읽으면 다른 창에서 저장 안 한 글이 사라지므로 담당자가 직접). 민원 행은 페이지를 열 때 DB 표로 만들어져, 누르면 페이지를 다시 읽음.
-//  끝난 단계도 다시 읽기 전까지는 옛 글이라 덮개를 둔 채 '마침'만 표시
+//  열어 둔 화면은 서버 run 알림(start·stage·done·error)으로 따라감. 단계를 마칠 때마다 알림에 실린 그 단계 표를 저장 층이 받아 둔 민원 자료에 끼우고(store.applyPart),
+//  덮개는 새로 받은 steps(wait·run인 단계만)를 따라 걷힘 — 다 끝나면 새로고침 없이 새 결과가 보임
 type St = "wait" | "run" | "done";
 export type RunState = Partial<Record<Key, St>> | null;
-type Fin = { ok: boolean; head: string; text: string } | null;  // 다 끝남(성공·실패): 덮개가 '새 결과 보기'로 바뀜
 // 단계 → 그 결과가 보이는 창(목차). 줄 단계는 법령 창과 참고 자료(인용 조), 초안 단계는 초안·검토
 const TABS: Record<Key, string[]> = { yoji: ["요지"], scope: ["업무 판정"], past: ["과거 민원"], kb: ["참고 자료"], roots: ["법령"], arts: ["법령"], lines: ["법령"], draft: ["초안", "검토"] };
 const ST_NAME: Record<St, string> = { wait: "기다림", run: "도는 중", done: "마침" };
@@ -75,86 +74,61 @@ const fromSteps = (steps: any[] | undefined): RunState => {
 // 지난 다시 돌리기에서 실패한 단계(steps status fail, 도는 차례대로)
 const failedOf = (steps: any[] | undefined): Key[] => ORDER.filter((k) => (steps || []).some((x) => x.stage === k && x.status === "fail"));
 
-/** 이 민원의 다시 돌리기 상태. steps = 페이지를 열 때 읽은 r.lf.steps.
- *  반환 {st: 단계별 상태(안 돌면 null), fin: 다 끝났으면 결과(아니면 null), failed: 지난번 실패한 단계, begin(고른 단계): 바로 덮음, end(): 걷음(dev 가상용)} */
+/** 이 민원의 다시 돌리기 상태. steps = 지금 행의 r.lf.steps(단계를 마칠 때마다 알림의 steps 표로 바뀜).
+ *  반환 {st: 단계별 상태(안 돌면 null), failed: 지난번 실패한 단계, held: 이 페이지를 연 뒤 반복 의심으로 멈춘 것, begin(고른 단계): 바로 덮음, end(): 걷음(dev 가상용)} */
 export function useRerun(cid: string, steps: any[] | undefined, onNotice: (n: ExtNotice) => void) {
   const [st, setSt] = React.useState<RunState>(() => fromSteps(steps));
-  const [fin, setFin] = React.useState<Fin>(null);
   const [held, setHeld] = React.useState<Hit[] | null>(null);  // 이 페이지를 연 뒤 반복 의심으로 멈춘 것(run 알림 "held", 12-13 사용자 1)
   const cur = React.useRef<RunState>(st); cur.current = st;
   const begin = React.useCallback((ks: Key[]) => {
     const o: Partial<Record<Key, St>> = {}; ks.slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).forEach((k, i) => { o[k] = i ? "wait" : "run"; });
-    setSt(o); setFin(null);
+    setSt(o);
   }, []);
-  const end = React.useCallback(() => { setSt(null); setFin(null); }, []);
+  const end = React.useCallback(() => { setSt(null); }, []);
+  // 행이 바뀌면(store.applyPart) 덮개를 DB steps에 맞춤: 마친 단계는 걷고, 다 끝났으면 덮개 없음
+  React.useEffect(() => { if (cur.current || fromSteps(steps)) setSt(fromSteps(steps)); }, [steps]);
   React.useEffect(() => {
-    setSt(fromSteps(steps)); setFin(null); setHeld(null);
+    setHeld(null);
     if (!(window as any).DEPT_API || typeof EventSource === "undefined") return;
-    const finish = (ok: boolean, head: string, text: string) => {  // 돈 시각은 DB steps done에 남음(runsOf)
-      setSt((s) => { if (!s) return s; const o = { ...s }; if (ok) (Object.keys(o) as Key[]).forEach((k) => { o[k] = "done"; }); return o; });
-      setFin({ ok, head, text });
-      onNotice({ head: `${head} 덮인 창의 ‘새 결과 보기’를 누르면 새 결과로 다시 읽습니다.`, text });
-    };
     const es = new EventSource("/api/events");
-    // 처음 붙을 때: 페이지를 연 뒤 붙기 전에 끝났으면 덮개가 남으므로 서버 표로 한 번 맞춤(GET /api/cases/{cid}의 tables.steps)
-    es.onopen = () => {
-      if (!cur.current) return;
-      fetch(`/api/cases/${encodeURIComponent(cid)}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-        // 12-13: 막 넣은 민원은 run.py가 steps 행을 쓰기 전(빈 표)일 수 있어, 행이 있을 때만 '끝남'으로 봄
-        if (d && d.tables && (d.tables.steps || []).length && !fromSteps(d.tables.steps) && cur.current) finish(true, "다시 돌리기가 끝났습니다.", "");
-      }).catch(() => { /* 다음 알림을 기다림 */ });
-    };
+    // 붙을 때(처음·끊겼다 다시): 그 사이 단계 결과를 놓쳤을 수 있으므로 도는 중이면 서버 자료로 한 번 맞춤
+    es.onopen = () => { if (cur.current) store.reload(cid); };
     es.addEventListener("run", (e) => {
       let x: any; try { x = JSON.parse((e as MessageEvent).data); } catch { return; }
       if (x.cid !== cid) return;
       if (x.status === "start") { begin(x.stages || []); return; }
       if (x.status === "held") {  // 새 민원 접수: 반복 의심이라 run.py가 요지 전에 멈춤 → 덮개를 걷고 제목 아래 반복 의심 줄
-        setSt(null); setFin(null); setHeld(x.hits || []);
+        setSt(null); setHeld(x.hits || []);
         onNotice({ head: "반복 의심 민원이라 AI를 돌리지 않았습니다. 고객소통처가 ‘AI 이어서 돌리기’로 돌릴 수 있습니다.", text: "" });
         return;
       }
-      if (x.status === "stage") {
-        setSt((s) => { if (!s) return s; const o = { ...s, [x.stage]: "done" as St }; const nx = ordered(o).find((k) => o[k] === "wait"); if (nx && !ordered(o).some((k) => o[k] === "run")) o[nx] = "run"; return o; });
-        onNotice({ head: `다시 돌리는 중: ${NAME[x.stage as Key] || x.stage} 단계를 마쳤습니다.`, text: "" });
-        return;
-      }
       const label = ordered(cur.current).map((k) => NAME[k]).join("·");
-      if (x.status === "done") finish(true, `다시 돌리기를 마쳤습니다. ${label ? label + " 단계를 " : ""}새로 만들었습니다.`, "");
-      if (x.status === "error") finish(false, "다시 돌리기가 실패했습니다. 마치지 못한 단계는 전의 결과 그대로입니다.", x.error || "");
+      if (x.status === "stage") onNotice({ head: `다시 돌리는 중: ${NAME[x.stage as Key] || x.stage} 단계를 마쳤습니다.`, text: "" });
+      if (x.status === "done") onNotice({ head: `다시 돌리기를 마쳤습니다. ${label ? label + " 단계를 " : ""}새로 만들었습니다.`, text: "" });
+      if (x.status === "error") onNotice({ head: "다시 돌리기가 실패했습니다. 마치지 못한 단계는 전의 결과 그대로입니다.", text: x.error || "" });
+      // 결과는 저장 층이 같은 알림의 part로 끼움(store.applyPart) → steps가 바뀌면 위 효과가 덮개를 맞춤
     });
     return () => es.close();
-  }, [cid]);  // eslint-disable-line react-hooks/exhaustive-deps -- steps는 페이지를 열 때 한 번(다시 읽으면 새 페이지)
+  }, [cid]);  // eslint-disable-line react-hooks/exhaustive-deps
   const failed = React.useMemo(() => failedOf(steps), [steps]);
-  return { st, fin, failed, steps, held, begin, end };
+  return { st, failed, steps, held, begin, end };
 }
 
 /** 이 창(목차 k)을 덮어야 하나. Panes는 cover가 돌려준 것이 있으면 안쪽을 inert로 막으므로, 덮을 때만 RunCover를 넘겨야 함(요소는 늘 참) */
 export const covers = (k: string, st: RunState) => ordered(st).some((s) => TABS[s].includes(k));
 
-/** 창 덮개: 이 창(목차 k)에 보이는 단계 중 다시 도는 것이 있으면 뿌옇게 덮고 단계별 상태를 적음. 다 끝났으면(fin) '새 결과 보기' 단추. 없으면 null */
-export function RunCover({ k, st, fin }: { k: string; st: RunState; fin: Fin }) {
+/** 창 덮개: 이 창(목차 k)에 보이는 단계 중 다시 도는 것(wait·run)이 있으면 뿌옇게 덮고 단계별 상태를 적음. 단계를 마치면 새 결과를 받아 걷힘. 없으면 null */
+export function RunCover({ k, st }: { k: string; st: RunState }) {
   const ks = ordered(st).filter((s) => TABS[s].includes(k));
   if (!ks.length) return null;
-  const reload = () => window.location.reload();  // 페이지를 다시 읽음(민원 행이 새 DB 표로 다시 만들어짐)
   return (
     <div role="status" aria-live="polite" data-run-cover={k} className="absolute inset-0 z-20 grid place-items-center bg-white/75 backdrop-blur-[0.1875rem]">
       <div className="px-6 text-center">{/* 12-13 사용자 1: 박스 없이 뿌연 덮개 위에 바로 */}
-        {fin ? (
-          <>
-            <p className="text-sm font-semibold text-g900">{fin.ok ? "다시 돌리기를 마쳤습니다" : "다시 돌리기가 실패했습니다"}</p>
-            <p className="mt-1.5 text-xs text-g700">{fin.ok ? ks.map((s) => NAME[s]).join("·") + " 단계를 새로 만들었습니다." : "마치지 못한 단계는 전의 결과 그대로입니다."}</p>
-            <p className="mt-1 text-xs text-g600">다른 창에서 고치던 글은 저장한 뒤 누르세요. 페이지를 다시 읽습니다.</p>
-            <Button size="sm" className="mt-3" onClick={reload} data-run-reload="">새 결과 보기</Button>
-          </>
-        ) : (
-          <>
-            <p className="flex items-center justify-center gap-2 text-sm font-semibold text-g900">
-              <LoaderCircleIcon aria-hidden className="size-4 animate-spin text-blue motion-reduce:animate-none" />모델을 다시 돌리고 있는 중입니다
-            </p>
-            <p className="mt-1.5 text-xs text-g700">{ks.map((s) => `${NAME[s]} ${ST_NAME[st![s]!]}`).join(" · ")}</p>
-            <p className="mt-1 text-xs text-g600">다 끝나면 여기에 ‘새 결과 보기’ 단추가 나옵니다.</p>
-          </>
-        )}
+        <p className="flex items-center justify-center gap-2 text-sm font-semibold text-g900">
+          <LoaderCircleIcon aria-hidden className="size-4 animate-spin text-blue motion-reduce:animate-none" />모델을 다시 돌리고 있는 중입니다
+        </p>
+        <p className="mt-1.5 text-xs text-g700">{ks.map((s) => `${NAME[s]} ${ST_NAME[st![s]!]}`).join(" · ")}</p>
+        <p className="mt-1 text-xs text-g600">단계를 마치면 이 창에 새 결과가 바로 보입니다.</p>
       </div>
     </div>
   );
@@ -355,7 +329,7 @@ export function RepeatLine({ cid, rp, desk, run, onNotice }: { cid: string; rp: 
       .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
       .then(({ ok, d }) => {
         if (!ok || !d.run_id) { run.end(); onNotice({ head: `AI를 이어서 돌리지 못했습니다: ${d.error || "서버 오류"}`, text: "" }); return; }
-        onNotice({ head: "AI를 요지부터 이어서 돌리는 중입니다. 끝나면 덮인 창의 ‘새 결과 보기’로 결과를 읽습니다.", text: "" });
+        onNotice({ head: "AI를 요지부터 이어서 돌리는 중입니다. 단계를 마칠 때마다 결과가 바로 보입니다.", text: "" });
       })
       .catch(() => { run.end(); onNotice({ head: "AI를 이어서 돌리지 못했습니다: 서버에 연결하지 못했습니다.", text: "" }); });
   };

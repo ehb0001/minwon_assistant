@@ -229,6 +229,9 @@ def later_changes(out: str | Path, cid: str, d: str | None) -> list[str]:
     return out_
 
 
+STAGE_MARK = "@@단계끝"   # 단계를 마쳤다는 출력 줄 머리(api/runner.py가 읽음)
+
+
 def _run_plan(out, cid, doc, plan, put, mark, meta) -> None:
     """plan 단계를 차례대로 돌려 put으로 씀(쓰면 status = done). 단계마다 시작할 때 status = run.
     법령을 읽는 단계(roots·arts·lines·draft)는 기준일(law_date)에 시행 중이던 판으로 읽고, 기준일을 log '법령 기준일'에 남김."""
@@ -271,6 +274,7 @@ def _run_stages(out, cid, doc, plan, put, mark, meta, d) -> None:
         # 마친 시각을 붙여 표에 씀(다음 단계는 표에서 다시 읽음)
         meta["stages"][st] = (r.get("log") or {}) | {"done": _now()}
         put(st, r, meta["stages"][st])
+        print(f"{STAGE_MARK} {cid} {st}", flush=True)  # 표에 다 쓴 뒤 한 줄: API 서버(api/runner.py)가 읽는 즉시 이 단계 결과를 화면에 보냄
 
 
 def main() -> None:

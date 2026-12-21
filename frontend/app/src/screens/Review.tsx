@@ -132,7 +132,7 @@ export function ReviewScreen({ cid, locked }: { cid: string; locked?: boolean })
           <button type="button" className="underline underline-offset-4" onClick={() => store.retrySave()}>다시 저장</button>
         </p>
       ) : null}
-      <Panes cid={cid} cover={(k) => (covers(k, rerun.st) ? <RunCover k={k} st={rerun.st} fin={rerun.fin} /> : null)} top={(k) => <><StaleNote cid={cid} tab={k} edits={tabEd} steps={rerun.steps} /><FailNote k={k} failed={rerun.failed} /></>} foot={(k) => (FOOT_TABS.includes(k) ? <StageFoot cid={cid} tab={k} summary={paneSummary(k === "요지" ? rY : k === "업무 판정" ? rW : k === "법령" ? rL : r, k)} left={k === "법령" ? <LawToc r={rL} /> : undefined} readOnly={!mayEdit}
+      <Panes cid={cid} cover={(k) => (covers(k, rerun.st) ? <RunCover k={k} st={rerun.st} /> : null)} top={(k) => <><StaleNote cid={cid} tab={k} edits={tabEd} steps={rerun.steps} /><FailNote k={k} failed={rerun.failed} /></>} foot={(k) => (FOOT_TABS.includes(k) ? <StageFoot cid={cid} tab={k} summary={paneSummary(k === "요지" ? rY : k === "업무 판정" ? rW : k === "법령" ? rL : r, k)} left={k === "법령" ? <LawToc r={rL} /> : undefined} readOnly={!mayEdit}
           edit={k === "요지" ? { editing: !!yDraft, why: yDraft ? draftWhy(yDraft) : null, onStart: () => setYDraft(toDraft(rY.items || [])),
             onCancel: () => setYDraft(null), onSave: () => { if (yDraft) saveDraft(cid, rY.items || [], yDraft, r.yoji_max || 0); setYDraft(null); } }
             : k === "업무 판정" ? { editing: !!wDraft, why: wDraft ? workWhy(wDraft) : null, onStart: () => setWDraft(toWorkDraft(rW)),

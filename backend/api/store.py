@@ -295,9 +295,24 @@ def data_js() -> dict:
     return _data_js
 
 
-def lawflow_part(cids: list[str]) -> dict:
+# 파이프라인 단계 → 그 단계가 채우는 표(backend/lawflow/db.py TABLES와 같음). 단계를 마칠 때 화면에 이 표만 보냄(runner)
+STAGE_TABLES = {"yoji": ["yoji", "quotes"], "scope": ["scope"], "past": ["past_picks"], "kb": ["kb"], "roots": ["roots"],
+                "arts": ["arts"], "lines": ["lines", "refs", "annexes"], "draft": ["drafts", "checks"]}
+
+
+def stage_part(cid: str, stages: list[str]) -> dict:
+    """단계를 마친 민원의 그 단계 결과만(run 알림에 실어 화면 캐시에 갈아 끼움). stages가 비면(멈춤) steps·repeat만.
+    반환: lawflow_part 꼴 {tables, past, old, kb_any} — tables = 그 단계들 표 + steps·repeat + init(그 단계들 원본 줄만)"""
+    only = {t for st in stages for t in STAGE_TABLES.get(st, [])} | {"steps", "repeat"} | ({"init"} if stages else set())
+    out = lawflow_part([cid], only)
+    if "init" in out["tables"]:
+        out["tables"]["init"] = [x for x in out["tables"]["init"] if x.get("stage") in stages]
+    return out
+
+
+def lawflow_part(cids: list[str], only: set[str] | None = None) -> dict:
     """민원을 열 때 화면 행 만들기(frontend/staff/lawflow_rows.js build)에 넣을 꼴 {tables, past, old, kb_any}을 이 민원들 것만 만듦.
-    인자: cids = 민원 번호들(보통 하나)
+    인자: cids = 민원 번호들(보통 하나), only = 이 표들만(없으면 전부; 과거 민원 답 past는 past_picks를 실을 때만)
     반환: tables = 표 이름 → 그 민원들 행(알림·기관 원답변 표는 안 실음, complaints는 SHOW_C 칸만)
           past = 고른 과거 민원의 제목·원문·접수일·답·통지일
           old = 민원 번호 → 옛 자료의 {dept(추천 부서), kb(참고 자료)}"""
@@ -308,7 +323,7 @@ def lawflow_part(cids: list[str]) -> dict:
     if DB.is_dir():
         for f in sorted(DB.iterdir()):
             t = f.stem
-            if f.suffix != ".jsonl" or t in ("notes", "answers"):
+            if f.suffix != ".jsonl" or t in ("notes", "answers") or (only is not None and t not in only):
                 continue
             xs = [r for r in read_jsonl(f) if r.get("cid") in want_c]
             if t == "complaints":

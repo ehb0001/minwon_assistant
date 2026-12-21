@@ -640,21 +640,23 @@ const STAFF_STORE = (() => {
     /** 12-20 사용자 1: 민원 하나의 전체 행을 서버에서 받음(GET /api/rows/{cid} → lawflow_rows.js build). 캐시에 넣지 않음.
      *  인자: cid / 반환: Promise<전체 행 | null(권한 없음·실패)> */
     function fetchFull(cid) { return fetchCase(cid).then((x) => x.row); }
-    /** GET /api/rows/{cid} → {row(전체 행) | null, status(HTTP, 실패면 0), flow(그 민원 흐름, 제출·확정 글 포함) | null} */
+    /** GET /api/rows/{cid} → {row(전체 행) | null, status(HTTP, 실패면 0), flow(그 민원 흐름, 제출·확정 글 포함) | null, data(받은 표 원본 {tables, past, old, kb_any})} */
     function fetchCase(cid) {
       if (!API || typeof window === "undefined" || !window.LAWFLOW_ROWS) return Promise.resolve({ row: null, status: 0, flow: null });
       return apiCall("GET", "/api/rows/" + encodeURIComponent(cid)).then((x) => {
         if (!x.ok || !x.data) return { row: null, status: x.status || 0, flow: null };
         const row = (window.LAWFLOW_ROWS(x.data) || []).find((y) => y.id === cid) || null;
-        return { row, status: x.status || 200, flow: x.data.flow ? withLetter(x.data.flow, x.data.tables) : null };
+        return { row, status: x.status || 200, flow: x.data.flow ? withLetter(x.data.flow, x.data.tables) : null, data: x.data };
       }).catch(() => ({ row: null, status: 0, flow: null }));
     }
     // 12-20 사용자 1: 목록은 요약 행(partial)만 받고, 민원을 열 때 전체 행을 받아 최근 CACHE_N건만 들고 있음(오래 안 연 것부터 요약 행으로 되돌림)
     const CACHE_N = opts.cacheN || 20;
     const recentFull = [], summary = {}, ensuring = {};
-    function keepFull(cid) {
+    const raw = {};  // 전체 행을 든 민원 → 받은 표 원본(파이프라인 단계 결과를 받으면 여기에 그 표만 갈아 끼우고 행을 다시 만듦)
+    function keepFull(cid, data) {
+      if (data) raw[cid] = data;
       const i = recentFull.indexOf(cid); if (i >= 0) recentFull.splice(i, 1); recentFull.push(cid);
-      while (recentFull.length > CACHE_N) { const old = recentFull.shift(); if (summary[old]) putRow(summary[old]); else dropRow(old); }
+      while (recentFull.length > CACHE_N) { const old = recentFull.shift(); delete raw[old]; if (summary[old]) putRow(summary[old]); else dropRow(old); }
     }
     /** 민원을 열 때 그 민원 전체 행을 받아 요약 행을 바꾸거나(목록에 없던 민원이면) 더함. 받은 뒤 그 민원 흐름(제출·확정 글 포함)을 서버 것으로 맞추고
      *  판 도장 셈을 이 민원만 함. 인자: cid / 반환: Promise<{ok: true} | {ok: false, status: 403(권한 없음)·404(없는 민원)·0(연결 실패)}>.
@@ -666,11 +668,41 @@ const STAFF_STORE = (() => {
         delete ensuring[cid];
         if (!x.row) return { ok: false, status: x.status };
         if (byId[cid]) summary[cid] = byId[cid];
-        putRow(x.row); keepFull(cid);
+        putRow(x.row); keepFull(cid, x.data);
         if (x.flow) st.flow.items[cid] = x.flow; else fillText(st.flow.items[cid], x.row);
         if (checkStamp(x.row)) ["seen", "edits", "refv", "stale"].forEach((k) => putJson(KEYS[k], st[k]));
         commit("flow"); return { ok: true };
       }));
+    };
+    /** 받아 둔 민원 하나의 전체 행을 서버에서 다시 받아 바꿈(알림 연결이 끊겼다 다시 붙었을 때 한 번 — 그 사이 단계 결과를 놓쳤을 수 있음).
+     *  전체 행을 들고 있지 않으면 안 받음(열 때 받음). 인자: cid / 반환: Promise<새 행 | null> */
+    A.reload = (cid) => {
+      if (!byId[cid] || byId[cid].partial) return Promise.resolve(null);
+      return fetchCase(cid).then((x) => {
+        if (!x.row) return null;
+        putRow(x.row); keepFull(cid, x.data);
+        if (x.flow) st.flow.items[cid] = x.flow;
+        commit("flow"); return x.row;
+      });
+    };
+    /** 파이프라인 단계 결과(run 알림의 part = {tables: 그 단계 표 + steps·repeat (+ init 그 단계 줄), past?})를 받아 둔 표 원본에 갈아 끼우고 행을 다시 만듦.
+     *  서버에 다시 묻지 않음. 그 민원 전체 행을 들고 있지 않으면 아무것도 안 함(열 때 새 값을 받음). 인자: cid, part / 반환: 바꿨으면 true */
+    A.applyPart = (cid, part) => {
+      const L = raw[cid];
+      if (!L || !part || !part.tables || !window.LAWFLOW_ROWS) return false;
+      const tables = { ...L.tables };
+      Object.keys(part.tables).forEach((t) => {
+        const got = part.tables[t] || [], old = tables[t] || [];
+        if (t === "init") {  // 원본 줄은 단계마다 하나: 받은 단계 줄만 바꿈
+          const sts = new Set(got.map((r) => r.stage));
+          tables[t] = old.filter((r) => r.cid !== cid || !sts.has(r.stage)).concat(got);
+        } else tables[t] = old.filter((r) => r.cid !== cid).concat(got);
+      });
+      const L2 = { ...L, tables, past: { ...(L.past || {}), ...(part.past || {}) } };
+      const row = (window.LAWFLOW_ROWS(L2) || []).find((y) => y.id === cid);
+      if (!row) return false;
+      raw[cid] = L2; putRow(row); commit("flow");
+      return true;
     };
     /** 12-20 사용자 1: 몇 건의 요약 행만 받아 더함(GET /api/rows?cids=, 이미 있는 것·물어본 것은 다시 안 물음 — 목록 밖에서 민원 하나를 열 때). 반환: Promise<더한 수> */
     const asked = new Set();
@@ -715,13 +747,7 @@ const STAFF_STORE = (() => {
         }, 0);
       }
       return "";
-    };    const RUN_STAGES = ["yoji", "scope", "past", "roots", "arts", "lines", "draft"];  // dev_api STAGES·run.py ORDER와 같음
-    /** 막 넣은 민원의 임시 행(제목·본문만, AI 결과 없음). steps는 요지 도는 중·나머지 기다림 → 열면 창마다 도는 덮개. 다 돈 뒤 '새 결과 보기'(새로고침)로 진짜 행 */
-    const draftRow = (cid, title, body, at) => ({
-      id: cid, title, body, received: at.slice(0, 10), received_at: at, due: "", attachments: [], group: "답변", relevance: "", work_items: [], work_by: "AI",
-      items: [], yoji_max: 0, refs: {}, draft: "", draft_staff: null, draft_links: null, kb: {}, fill_risk: {}, fill_ok: {}, fill_none: {}, dept: null, seed_status: FL.ST.NEW, seed_flow: null,
-      lf: { roots: [], arts: [], lines: [], refs: [], annexes: [], drafts: [], checks: [], steps: RUN_STAGES.map((s, i) => ({ cid, stage: s, status: i ? "wait" : "run" })) },
-    });
+    };
     /** GET /api/cases 로 목록을 받아, 이 브라우저와 다른 민원만 GET /api/cases/{cid} 로 통째로 받아 바꿈(서버가 기준).
      *  읽을 권한이 없는 민원(403)은 목록의 상태·부서·담당자·기한만 맞춤. 이 브라우저에 없는 민원은 흐름에만 더함(행은 보는 목록이 받음).
      *  인자 없음. 반환: Promise(끝나면 화면 다시 그림) */
@@ -742,7 +768,7 @@ const STAFF_STORE = (() => {
     }
     /** 12-13 사용자 1: 고객소통처 '민원 넣기' — POST /api/cases(새로 들어옴 + 고객소통처에 '새 민원 접수' 알림 + AI 전 단계 돌림).
      *  인자: title·body = 민원 제목·본문, received_at = 접수 시각 글자("YYYY-MM-DD HH:MM", 비우면 지금 KST).
-     *  반환: Promise<{ok, cid} | {ok:false, error}> — 넣으면 임시 행을 목록에 바로 더함(진짜 행은 다 돈 뒤 새로고침) */
+     *  반환: Promise<{ok, cid} | {ok:false, error}> — 흐름만 서버와 맞춤(행은 보는 목록·민원 열기가 서버에서 받음) */
     A.intake = (title, body, received_at) => {
       if (!API) return Promise.resolve(fail("개발 서버에서만 민원을 넣을 수 있어요"));
       if (role() !== FL.DESK) return Promise.resolve(fail("민원 넣기는 고객소통처만"));
@@ -750,8 +776,7 @@ const STAFF_STORE = (() => {
       if (!title || !body) return Promise.resolve(fail("제목과 본문을 넣어 주세요"));
       return apiCall("POST", "/api/cases", { title, body, received_at }).then((x) => {
         if (!x.ok || !x.data || !x.data.cid) return fail((x.data && x.data.error) || "민원을 넣지 못했어요");
-        const cid = x.data.cid, at = received_at || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
-        if (!byId[cid]) putRow(draftRow(cid, title, body, at));
+        const cid = x.data.cid;  // 행은 만들지 않음: 서버가 원문 행을 바로 썼으므로 흐름에 들면 보는 목록이 서버에서 받음
         return syncFlow().then(() => { commit("flow"); return { ok: true, cid }; });
       });
     };
@@ -775,6 +800,8 @@ const STAFF_STORE = (() => {
       events = new EventSource("/api/events");
       events.addEventListener("case", () => { syncFlow(); });
       events.addEventListener("note", (e) => { try { addNote(JSON.parse(e.data)); } catch (err) { console.warn("[dept API] 알림 읽기 실패", err); } });
+      // 파이프라인이 단계를 마치면(run stage) 알림에 실린 그 단계 표만 받아 둔 민원 자료에 끼우고 다시 그림(끝·멈춤은 steps·repeat만) → 열어 둔 창이 바로 새 결과를 보임
+      events.addEventListener("run", (e) => { try { const x = JSON.parse(e.data); if (x.cid && x.part) A.applyPart(x.cid, x.part); } catch (err) { /* 무시 */ } });
       // 누군가 '상태 처음으로'를 누름(POST /api/reset, 서버 db·state가 백업으로 덮임): 이 브라우저 저장분도 비우고 새로고침
       events.addEventListener("reset", () => { wipeAndReload(); });
       events.onopen = () => { syncFlow(); loadNotes(); };  // 처음 붙거나 다시 붙을 때 한 번 맞춤

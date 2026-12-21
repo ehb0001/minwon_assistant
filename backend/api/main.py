@@ -478,6 +478,10 @@ async def new_case(req: Request):
     for n in S["notes"][notes_before:]:
         n["by"] = who["id"]
     store.save()
+    # 민원 원문 행을 바로 씀(파이프라인이 요지 전에 같은 행을 다시 씀) → 목록·민원 열기가 곧바로 서버 자료로 보임
+    store.put_table("complaints", [r for r in store.table("complaints") if r.get("cid") != cid]
+                    + [{"cid": cid, "title": title, "body": body, "received_at": received_at}])
+    store.drop_rows()
     emit_after(cid, "intake", None, notes_before)
     # 3) 파이프라인 띄움(알림은 고객소통처와 넣은 사람에게)
     run_id = runner.start(cid, runner.STAGES, lambda a: a["dept"] == flow.DESK or a["id"] == who["id"],
