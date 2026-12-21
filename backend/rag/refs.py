@@ -5,11 +5,9 @@
 from __future__ import annotations
 
 import json
-import math
 import os
 import re
 import threading
-from collections import Counter
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -104,39 +102,9 @@ def pool(cid: str) -> list[dict]:
     return [u for u in units() if u["cid"] != cid and u["notified_at"] and norm_time(u["notified_at"]) < t]
 
 
-def grams(s: str, n=4) -> set:
-    k = KEEP(s)
-    return {k[i:i + n] for i in range(len(k) - n + 1)}
-
-
 # --- 기준선 ① 최근 ---
 def recent(cid: str, k: int) -> list[dict]:
     return sorted(pool(cid), key=lambda u: u["notified_at"], reverse=True)[:k]
-
-
-# --- 기준선 ② 글자 n-gram TF-IDF 코사인(질의 줄 기준) ---
-def _chars(s):
-    k = KEEP(s); return Counter(k[i:i + n] for n in (2, 3, 4) for i in range(len(k) - n + 1))
-
-
-@lru_cache(None)
-def _df():
-    df = Counter()
-    for u in units(): df.update(set(_chars(u["q"])))
-    return df
-
-
-def _vec(s):
-    df, N = _df(), len(units())
-    v = {g: c * math.log((N + 1) / (df.get(g, 0) + 1)) for g, c in _chars(s).items()}
-    n = math.sqrt(sum(x * x for x in v.values())) or 1
-    return {g: x / n for g, x in v.items()}
-
-
-def ngram(cid: str, query: str, k: int) -> list[dict]:
-    qv = _vec(query)
-    sc = [(sum(qv.get(g, 0) * x for g, x in _vec(u["q"]).items()), u) for u in pool(cid)]
-    return [u for s, u in sorted(sc, key=lambda t: -t[0])[:k]]
 
 
 # --- 고정판: Kiwi 형태소 BM25(질의 줄 + 답변) ---

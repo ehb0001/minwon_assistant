@@ -39,5 +39,5 @@
 ## 점검
 고친 뒤에는 바뀐 쪽만 돌린다.
 - 백엔드: `cd backend && python -m py_compile <고친 파일>`, 흐름 규칙을 건드렸으면 `python -m pytest tests -q`
-- 화면: `cd frontend/app && npx tsc --noEmit -p .`, 빌드판이 필요하면 `npm run build`
+- 화면: `cd frontend/app && npx tsc --noEmit -p tsconfig.app.json`(`-p .`는 아무것도 검사하지 않음), 빌드판이 필요하면 `npm run build`
 - 화면을 띄워 보거나 화면 사진을 찍는 것은 사용자가 시킬 때만 한다.

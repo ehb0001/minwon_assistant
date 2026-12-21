@@ -75,7 +75,6 @@ export function useList(name: ListName): { rows: any[]; loading: boolean } {
 export const flowRows = (flow: any): { id: string }[] => Object.keys(flow.items || {}).map((id) => ({ id }));
 // 12-09 사용자 1: 부서 사람으로 로그인한 첫 화면은 아직 안 끝난 민원(답변 검토 중·초안 제출·보완 요청). 처리 완료는 지난 자료라 따로 쪽에서 볼 예정
 export const personMode = (flow: any, role: string) => !isDesk(role) && !!flow.user;
-export const isOpenWork = (flow: any, r: any) => { const st = (flow.items[r.id] || {}).status; return F.WORKING.includes(st) || st === F.ST.SUBMITTED; };
 // 이 역할이 이 민원을 볼 수 있나(FLOW.visible과 같은 규칙: 고객소통처는 전체, 부서는 배정분만)
 // 12-13 사용자 1: 부서에 왔는데 아직 담당자가 없는 민원(부서 배정됨·담당자 배정 중) — 그 부서 누구나 목록에서 골라 열고 맡을 수 있음.
 //  부서 사람이 부서 배정됨을 열면 담당자 배정 중으로 바뀌므로 둘 다 같아야 함(전에는 부서 배정됨만이라 한 번 열면 다시 못 열었음)

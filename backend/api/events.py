@@ -23,7 +23,7 @@ _account_of_sid: Callable[[str], dict | None] = lambda sid: None   # main.py가 
 
 
 def bind(account_of_sid: Callable[[str], dict | None]) -> None:
-    """sid → 계정 찾기 함수를 받아 둠(세션은 main.py에 있음)."""
+    """sid → 계정 찾기 함수를 받아 둠(세션은 web.py SESSIONS, 묶는 것은 main.py)."""
     global _account_of_sid
     _account_of_sid = account_of_sid
 

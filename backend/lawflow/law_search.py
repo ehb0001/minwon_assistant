@@ -298,15 +298,6 @@ def cited_idx(aid: str, h: int | None, hos: list[str]) -> list[int] | None:
     return [k + 1 for k in scope] or None
 
 
-def cited_lines(aid: str, h: int | None, hos: list[str]) -> list[str] | None:
-    """cited_idx의 줄 글. 가리킨 부분이 없으면 None(조 전체)."""
-    ix = cited_idx(aid, h, hos)
-    if ix is None: return None
-    n = L.tree()["nodes"][aid]; a = L.article(n["law"], n["no"])
-    lines = [x for x in (a["text"] if a else "").splitlines() if x.strip()]
-    return [lines[k] for k in ix]
-
-
 def ref_parts(arts: list[str], have: set) -> list[dict]:
     """고른 조들이 가리키는 조 가운데 have에 없는 것. [{art, kind, from, lines: None(통째) | [줄…], idx: None | [조문 몇째 줄…]}]."""
     got = {}

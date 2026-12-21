@@ -113,6 +113,3 @@ def rr_text(r: dict) -> str:
     return (r.get("머리말") or "") + (" " + r["쟁점"] if r.get("쟁점") else "") + " " + r["본문"]
 
 
-def doc_text(r: dict) -> str:
-    """색인(BM25·bge-m3) 글. legacy core/rag/index.py와 같은 '머리말\n본문'에, 18.2 쟁점 제목이 있으면 그 사이에 한 줄."""
-    return f"{r['머리말']}\n" + (f"{r['쟁점']}\n" if r.get("쟁점") else "") + f"{r.get('검색글') or r['본문']}"

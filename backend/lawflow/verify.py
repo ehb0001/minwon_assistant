@@ -196,14 +196,3 @@ def source(q: dict, fields: dict[str, str], skipped: bool = True) -> str:
     return re.sub(r"\s+", " ", "".join(out)).strip()
 
 
-def report(items: list[dict], fields: dict[str, str]) -> str:
-    """그대로가 아닌 인용마다 `- 상태: 무엇이 다른지` 아래에 원문 자리와 AI 인용을 적은 글(마크다운). 없으면 빈 문자열."""
-    esc = lambda s: s.replace("*", "\\*")
-    out = []
-    for it in items:
-        for q in it["quotes"]:
-            if q.get("status", "그대로") == "그대로":
-                continue
-            out.append(f"- {q['status']}: {esc(', '.join(q['notes']))}\n\t- 원문: {esc(source(q, fields)) or '(못 찾음)'}"
-                       f"\n\t- AI 인용: {esc(q['text'])}")
-    return "\n".join(out)

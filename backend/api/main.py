@@ -32,27 +32,19 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.responses import StreamingResponse
 
-from . import dev, events, flow, runner, store
+from . import dev, edits, events, flow, runner, store
+from .web import (SESSIONS, ApiError, account_of_sid, body_of, err, is_role_err, me, need_case,
+                  need_login, nos, ok, public, sid_of)
 
 app = FastAPI(title="민원 답변 도우미 API", description="handoff/backend/api. 경로·키는 handoff/.env")
-SESSIONS: dict[str, str] = {}                                    # 쿠키 sid → 계정 id(메모리)
-BACKUP = Path(os.environ["LAWFLOW_BACKUP"])                      # '상태 처음으로'가 복사해 올 처음 상태 DB
 LAWS_DIR = Path(os.environ["LAWS_DIR"])                          # 법령 원문 폴더
-CID = re.compile(r"[A-Za-z0-9_-]+")                              # 민원 번호 꼴
 REVIEW_STAGES = {"요지", "업무 판정", "과거 민원", "참고 자료", "법령", "초안"}   # 검토 탭 줄(화면 CaseViews STAGES와 같게)
 LAW_TIER = ["", "시행령", "시행규칙"]                             # 뿌리 하나 = 법률·시행령·시행규칙
 
 
-# ══ 공통 도우미 ══
-class ApiError(Exception):
-    """처리 함수 안에서 바로 실패 응답을 내고 싶을 때(던지면 {"error"}로 바뀜)."""
-    def __init__(self, code: int, msg: str, **extra):
-        """code = HTTP 상태 번호, msg = 화면에 띄울 까닭, extra = 오류 몸통에 더 실을 칸."""
-        self.code, self.msg, self.extra = code, msg, extra
-
-
+# ══ 오류 응답·알림 도우미(응답 꼴·로그인 확인은 web.py) ══
 @app.exception_handler(ApiError)
 async def _api_error(_req: Request, e: ApiError):
     """경로 안 어디서든 raise ApiError(…)를 하면 여기로 와서 {"error": 까닭, …extra} 몸통과 그 상태 번호로 돌려줌."""
@@ -65,78 +57,24 @@ async def _any_error(_req: Request, e: Exception):
     return err(400, str(e) or type(e).__name__)
 
 
-def err(code: int, msg: str, **extra) -> JSONResponse:
-    """실패 응답 {"error": msg, …}."""
-    return JSONResponse({"error": msg, **extra}, status_code=code, headers={"Cache-Control": "no-store"})
+def note_for(a: dict, n: dict) -> bool:
+    """알림 n이 계정 a에게 온 것인가: 받는 부서가 a의 부서이고, 개인 알림(toUser)이면 받는 사람이 a."""
+    return n.get("to") == a["dept"] and (not n.get("toUser") or n["toUser"] == a["id"])
 
 
-def ok(body, code: int = 200, headers: dict | None = None) -> JSONResponse:
-    """성공 응답. 캐시하지 않음(상태가 자주 바뀜)."""
-    return JSONResponse(body, status_code=code, headers={"Cache-Control": "no-store", **(headers or {})})
+def note_view(i: int, n: dict) -> dict:
+    """notes 표 i번째(0부터) 알림 → 화면에 보내는 꼴 {id(1부터), cid, kind, at, by, toUser}."""
+    return {"id": i + 1, "cid": n["cid"], "kind": n["kind"], "at": n["at"], "by": n.get("by"), "toUser": n.get("toUser")}
 
 
-def public(a: dict) -> dict:
-    """계정에서 화면에 보낼 칸만 {id, name, role, dept}."""
-    return {k: a[k] for k in ("id", "name", "role", "dept")}
+def visible(S: dict, who: dict) -> list[dict]:
+    """who의 부서가 목록에서 볼 수 있는 민원 행(store.rows 차례). 고객소통처는 전부, 부서는 flow.visible 규칙."""
+    return flow.visible(S, store.rows(), who["dept"])
 
 
-def sid_of(req: Request) -> str:
-    """요청 쿠키의 sid(32자 16진수). 없거나 꼴이 틀리면 ''."""
-    s = req.cookies.get("sid", "")
-    return s if re.fullmatch(r"[0-9a-f]{32}", s) else ""
-
-
-def account_of_sid(sid: str) -> dict | None:
-    """sid → 계정(없으면 None)."""
-    return store.account(SESSIONS.get(sid))
-
-
-def me(req: Request) -> dict | None:
-    """쿠키로 지금 로그인한 계정. 로그인 안 했거나 서버가 다시 떠서 모르면 None."""
-    return account_of_sid(sid_of(req))
-
-
-def need_login(req: Request) -> dict:
-    """로그인한 계정. 아니면 401."""
-    a = me(req)
-    if not a:
-        raise ApiError(401, "로그인하지 않았어요")
-    return a
-
-
-def need_case(cid: str) -> dict:
-    """있는 민원의 흐름 상태. 번호 꼴이 틀리거나 없으면 404."""
-    it = store.state()["items"].get(cid) if CID.fullmatch(cid) else None
-    if not it:
-        raise ApiError(404, "민원 없음")
-    return it
-
-
-async def body_of(req: Request) -> dict:
-    """요청 몸통 JSON(비었으면 {}). 64KB를 넘거나 JSON이 아니면 400."""
-    raw = await req.body()
-    # 1) 크기 제한(64KB)
-    if len(raw) > 65536:
-        raise ApiError(400, "몸통이 너무 큼")
-    # 2) 빈 몸통은 빈 dict
-    if not raw.strip():
-        return {}
-    # 3) JSON 풀기. dict가 아니면(목록·글자) 빈 dict로 봄
-    try:
-        b = json.loads(raw)
-    except ValueError:
-        raise ApiError(400, "JSON이 아님")
-    return b if isinstance(b, dict) else {}
-
-
-def nos(x) -> str:
-    """빈칸을 모두 뺀 글(법 이름 열쇠)."""
-    return re.sub(r"\s", "", str(x or ""))
-
-
-def is_role_err(e: str) -> bool:
-    """흐름 규칙의 권한 거절 문구인가('…은 고객소통처만', '배정된 부서 사람만 …') → 403."""
-    return bool(re.search(r"만$|사람만", e))
+def add_once(xs: list | None, x: str) -> list:
+    """목록 xs 끝에 x를 더함(이미 있으면 그대로, 차례 유지). 알림 readBy·hiddenBy에 씀."""
+    return list(dict.fromkeys([*(xs or []), x]))
 
 
 def emit_after(cid: str, act: str, dept_before: str | None, notes_before: int) -> None:
@@ -147,8 +85,7 @@ def emit_after(cid: str, act: str, dept_before: str | None, notes_before: int) -
     events.emit("case", {"cid": cid, "act": act, "at": at}, lambda a: a["dept"] in (flow.DESK, dept_before, after))
     # 2) 이번 동작으로 새로 생긴 알림(notes_before 뒤)마다 note 알림: 받는 부서, 개인 알림이면 그 사람에게만
     for i, n in enumerate(S["notes"][notes_before:]):
-        events.emit("note", {"id": notes_before + i + 1, "cid": n["cid"], "kind": n["kind"], "at": n["at"], "by": n.get("by"), "toUser": n.get("toUser")},
-                    lambda a, n=n: a["dept"] == n["to"] and (not n.get("toUser") or a["id"] == n["toUser"]))
+        events.emit("note", note_view(notes_before + i, n), lambda a, n=n: note_for(a, n))
 
 
 events.bind(account_of_sid)
@@ -243,8 +180,8 @@ async def get_events(req: Request):
         for i, n in enumerate(store.state()["notes"]):
             if a["id"] in (n.get("readBy") or []) or a["id"] in (n.get("hiddenBy") or []):
                 continue
-            if n.get("to") == a["dept"] and (not n.get("toUser") or n["toUser"] == a["id"]):
-                first.append({"type": "note", "data": {"id": i + 1, "cid": n["cid"], "kind": n["kind"], "at": n["at"], "by": n.get("by"), "toUser": n.get("toUser")}})
+            if note_for(a, n):
+                first.append({"type": "note", "data": note_view(i, n)})
     # 2) 흐름 열기
     return StreamingResponse(events.stream(sid, first, last), media_type="text/event-stream; charset=utf-8",
                              headers={"Cache-Control": "no-store", "Connection": "keep-alive", "X-Accel-Buffering": "no"})
@@ -260,13 +197,12 @@ async def my_notes(req: Request):
     out = []
     for i, n in enumerate(store.state()["notes"]):
         # 1) 내 부서로 온 것만(개인 알림이면 나에게 온 것만)
-        if n.get("to") != who["dept"] or (n.get("toUser") and n["toUser"] != who["id"]):
+        if not note_for(who, n):
             continue
         # 2) 내가 숨긴 것은 뺌
         if who["id"] in (n.get("hiddenBy") or []):
             continue
-        out.append({"id": i + 1, "cid": n["cid"], "kind": n["kind"], "at": n["at"], "by": n.get("by"), "toUser": n.get("toUser"),
-                    "read": who["id"] in (n.get("readBy") or []), "title": title.get(n["cid"], "")})
+        out.append({**note_view(i, n), "read": who["id"] in (n.get("readBy") or []), "title": title.get(n["cid"], "")})
     return ok(out)
 
 
@@ -279,7 +215,7 @@ def _my_note(req: Request, nid: int) -> tuple[dict, dict]:
         raise ApiError(404, "알림 없음")
     n = notes[nid - 1]
     # 2) 내 부서로 온 알림이고, 개인 알림이면 받는 사람이 나인지
-    if n.get("to") != who["dept"] or (n.get("toUser") and n["toUser"] != who["id"]):
+    if not note_for(who, n):
         raise ApiError(403, "권한이 없습니다")
     return n, who
 
@@ -290,7 +226,7 @@ async def note_read(req: Request, nid: int):
     받는 값(경로): id = 알림 번호(note 알림의 id, 1부터)
     출력: 성공 200 {"ok": true} / 404 {"error": "알림 없음"} / 403 {"error": "권한이 없습니다"}(내게 온 알림이 아님)"""
     n, who = _my_note(req, nid)                                         # 1) 내 알림인가
-    n["readBy"] = list(dict.fromkeys([*(n.get("readBy") or []), who["id"]]))   # 2) 읽은 사람에 더함(겹치지 않게)
+    n["readBy"] = add_once(n.get("readBy"), who["id"])                     # 2) 읽은 사람에 더함(겹치지 않게)
     store.save()                                                        # 3) 저장
     return ok({"ok": True})
 
@@ -301,8 +237,8 @@ async def note_hide(req: Request, nid: int):
     받는 값(경로): id = 알림 번호(1부터)
     출력: 200 {"ok": true} / 404 {"error": "알림 없음"} / 403 {"error": "권한이 없습니다"}"""
     n, who = _my_note(req, nid)
-    n["hiddenBy"] = list(dict.fromkeys([*(n.get("hiddenBy") or []), who["id"]]))
-    n["readBy"] = list(dict.fromkeys([*(n.get("readBy") or []), who["id"]]))
+    n["hiddenBy"] = add_once(n.get("hiddenBy"), who["id"])
+    n["readBy"] = add_once(n.get("readBy"), who["id"])
     store.save()
     return ok({"ok": True})
 
@@ -329,7 +265,7 @@ async def list_rows(req: Request, cids: str = "", list: str = "", only: str = ""
     who = need_login(req)
     S = store.state()
     # 1) 내 부서가 목록에서 볼 수 있는 민원(고객소통처는 전부)
-    ids = [r["id"] for r in flow.visible(S, store.rows(), who["dept"])]
+    ids = [r["id"] for r in visible(S, who)]
     # 2) 목록 이름을 주면 그 목록에 드는 것만
     if list:
         ids = flow.list_ids(S, store.rows(), who, list)
@@ -351,7 +287,7 @@ async def get_flow(req: Request):
     who = need_login(req)
     S = store.state()
     out = {}
-    for r in flow.visible(S, store.rows(), who["dept"]):     # 1) 내 부서가 볼 수 있는 민원
+    for r in visible(S, who):     # 1) 내 부서가 볼 수 있는 민원
         it = dict(S["items"].get(r["id"]) or {})
         for k in ("sub", "final"):                            # 2) 제출·확정 글은 빼고 나머지 칸만
             if isinstance(it.get(k), dict):
@@ -366,7 +302,7 @@ async def get_counts(req: Request):
     받는 값: 없음 / 출력: 200 {biz: {소관 업무 이름: 건수}} (store.biz_counts) / 401"""
     who = need_login(req)
     S = store.state()
-    ids = [r["id"] for r in flow.visible(S, store.rows(), who["dept"]) if (S["items"].get(r["id"]) or {}).get("status") != flow.ST["ANSWERED"]]
+    ids = [r["id"] for r in visible(S, who) if (S["items"].get(r["id"]) or {}).get("status") != flow.ST["ANSWERED"]]
     return ok({"biz": store.biz_counts(ids)})
 
 
@@ -381,7 +317,7 @@ async def search(req: Request, q: str = "", limit: int = 12):
         return ok([])
     S = store.state()
     # 2) 내가 볼 수 있는 민원 중 번호나 제목(빈칸 뺌)에 그 말이 든 것, 3) 최대 건수로 자름
-    out = [{"id": r["id"], "title": r["title"]} for r in flow.visible(S, store.rows(), who["dept"])
+    out = [{"id": r["id"], "title": r["title"]} for r in visible(S, who)
            if n in r["id"].lower() or n in re.sub(r"\s+", "", r["title"] or "").lower()]
     return ok(out[: max(1, min(limit, 50))])
 
@@ -393,7 +329,7 @@ async def get_titles(req: Request, cids: str = ""):
     who = need_login(req)
     want = {c for c in cids.split(",") if c}
     S = store.state()
-    return ok({r["id"]: r["title"] for r in flow.visible(S, store.rows(), who["dept"]) if r["id"] in want})
+    return ok({r["id"]: r["title"] for r in visible(S, who) if r["id"] in want})
 
 
 @app.get("/api/rows/{cid}")
@@ -422,7 +358,7 @@ async def list_cases(req: Request, status: str = "", dept: str = "", mine: str =
     who = need_login(req)
     S = store.state()
     out = []
-    for r in flow.visible(S, store.rows(), who["dept"]):            # 1) 내 부서가 볼 수 있는 민원
+    for r in visible(S, who):            # 1) 내 부서가 볼 수 있는 민원
         it = S["items"].get(r["id"]) or {}
         out.append({"cid": r["id"], "title": r["title"], "received": r["received"], "status": it.get("status"),
                     "dept": it.get("dept"), "owner": it.get("owner"), "due_in": it.get("due_in")})
@@ -556,118 +492,6 @@ async def put_review(req: Request, cid: str, stage: str):
     return ok({"ok": True, "at": at})
 
 
-def _edit_yoji(cid: str, b: dict, by: str, at: int) -> list[int]:
-    """PUT /yoji 본체: 요지와 인용을 고친 값으로. 반환 = 보낸 items 차례대로 그 요지의 번호(새 요지는 서버가 매김)."""
-    items = b.get("items")
-    if not isinstance(items, list):
-        raise ApiError(400, "items가 없어요")
-    yoji = store.table("yoji")
-    # 1) 새 요지(y 없음)에 번호 매김: 지운 행 포함 가장 큰 번호 다음
-    top = max([0, *[int(r.get("y") or 0) for r in yoji if r.get("cid") == cid], *[int(x["y"]) for x in items if x.get("y") is not None]])
-    fixed = []
-    for x in items:
-        if x.get("y") is None:
-            top += 1
-            x = {**x, "y": top}
-        fixed.append(x)
-    ys = [int(x["y"]) for x in fixed]
-    Y = {int(x["y"]): x for x in fixed}
-    # 2) 요지 표: 목록에 없는 요지는 뺌, 있는 요지는 글만 바꿈, 표에 없던 번호는 더함
-    y_adds = [{"y": y, "summary": Y[y].get("summary"), "kinds": []} for y in Y if not any(r.get("cid") == cid and r.get("y") == y for r in yoji)]
-    store.edit_table("yoji", cid, lambda r: store.DELETE if r.get("y") not in Y else {**store.val_of(r), "summary": Y[r["y"]].get("summary")}, y_adds, by, at)
-    # 3) 인용 표: 내용(갈래+글)으로 있던 행과 짝지음
-    #    ① 같은 갈래·글인 행은 그대로(지웠던 행이면 되살림) ② 남은 행과 남은 인용은 차례로 짝지어 그 행을 고침 ③ 남은 행은 삭제, 남은 인용은 새 번호(y-그 요지 최대 번호 다음)
-    quotes = [r for r in store.table("quotes") if r.get("cid") == cid]
-    qkey = lambda q: f"{q.get('role')}\u0000{str(q.get('text') or '').strip()}"
-    plan: dict[str, object] = {}
-    q_adds: list[dict] = []
-    for y in dict.fromkeys([*Y.keys(), *[r.get("y") for r in quotes]]):
-        want = sorted((Y.get(y) or {}).get("quotes") or [], key=lambda q: q.get("ord") or 0)
-        rows_ = [r for r in quotes if r.get("y") == y]
-        live = [r for r in rows_ if r.get("state") != "삭제됨"]
-        dead = [r for r in rows_ if r.get("state") == "삭제됨"]
-        used: set = set()
-        left: list[dict] = []
-        for q in want:
-            hit = next((r for r in live if r["id"] not in used and qkey(r) == qkey(q)), None) or next((r for r in dead if r["id"] not in used and qkey(r) == qkey(q)), None)
-            if hit:
-                used.add(hit["id"])
-                plan[hit["id"]] = store.RESTORE if hit.get("state") == "삭제됨" else ...
-            else:
-                left.append(q)
-        free = [r for r in live if r["id"] not in used]
-        for k, r in enumerate(free):
-            plan[r["id"]] = {**store.val_of(r), "role": left[k].get("role"), "text": left[k].get("text")} if k < len(left) else store.DELETE
-        top_q = max([0, *[int(m[1]) for r in rows_ if (m := re.match(r"[^-]*-(\d+)", str(r.get("id"))))]])
-        for q in left[len(free):]:
-            top_q += 1
-            q_adds.append({"y": y, "id": f"{y}-{top_q}", "role": q.get("role"), "text": q.get("text")})
-    store.edit_table("quotes", cid, lambda r: plan.get(r.get("id"), ...), q_adds, by, at)
-    return ys
-
-
-def _edit_law(cid: str, b: dict, by: str, at: int) -> None:
-    """PUT /law 본체: 요지별로 고른 뿌리·조·줄. 고르지 않은 행은 뺌, 다시 고르면 되살림, 표에 없던 것은 담당자가 더한 행으로."""
-    sel = b.get("sel") or {}
-    if not isinstance(sel, dict):
-        raise ApiError(400, "sel이 없어요")
-    V = store.val_of                                         # 뺀 행도 값이 그대로 남아 키를 읽음
-    root_key = lambda r: nos(re.sub(r"^root:", "", str(V(r).get("root") or "")))
-    def art_key(r):
-        """조 행 → '법령|조 번호'(art 칸 'art:법령:조'에서 뒤 두 칸). 같은 조인지 견줄 때 씀."""
-        p = str(V(r).get("art") or "").split(":")
-        return f"{p[1] if len(p) > 1 else ''}|{p[2] if len(p) > 2 else ''}"
-    line_key = lambda r: f"{nos(V(r).get('law'))}|{re.sub(r'^제|조$', '', str(V(r).get('art') or ''))}|{V(r).get('line')}"
-    keep = lambda on: store.RESTORE if on else store.DELETE
-    for ys, v in sel.items():
-        y = int(ys)
-        R = {nos(x) for x in (v.get("roots") or [])}
-        A, L = set(v.get("arts") or []), set(v.get("lines") or [])
-        has = lambda t, k: {k(r) for r in store.table(t) if r.get("cid") == cid and r.get("y") == y}
-        hr, ha, hl = has("roots", root_key), has("arts", art_key), has("lines", line_key)
-        fix_y = lambda f: (lambda r: f(r) if r.get("y") == y else ...)
-        # 1) 뿌리
-        store.edit_table("roots", cid, fix_y(lambda r: keep(root_key(r) in R)), [{"y": y, "id": "root:" + k, "root": "root:" + k} for k in R if k not in hr], by, at)
-        # 2) 조
-        store.edit_table("arts", cid, fix_y(lambda r: keep(art_key(r) in A)),
-                         [{"y": y, "id": f"art:{k.split('|')[0]}:{k.split('|')[1]}", "art": f"art:{k.split('|')[0]}:{k.split('|')[1]}", "kind": "조"} for k in A if k not in ha], by, at)
-        # 3) 줄
-        l_adds = []
-        for i, k in enumerate(x for x in L if x not in hl):
-            law, no, *t = k.split("|")
-            l_adds.append({"y": y, "id": f"{y}|{law}|담당자{at}-{i}", "law": law, "art": no, "line": "|".join(t)})
-        store.edit_table("lines", cid, fix_y(lambda r: keep(line_key(r) in L)), l_adds, by, at)
-
-
-def _edit_draft(cid: str, part: str, b: dict | None, by: str, at: int) -> None:
-    """PUT·DELETE /draft/{part} 본체. b = None이면 DELETE(원본으로 되돌림)."""
-    drafts = store.table("drafts")
-    # 1) 글 전체(letter)·묶음 연결(links): y=0 행의 그 칸
-    if part in ("letter", "links"):
-        if b is None:
-            v = None
-        elif part == "letter":
-            v = str(b.get("text") if b.get("text") is not None else "")
-        else:
-            v = [None if x is None else float(x) if not float(x).is_integer() else int(x) for x in b["links"]] if isinstance(b.get("links"), list) else None
-        if b is not None and v is None:
-            raise ApiError(400, "links가 없어요")
-        hit = any(r.get("cid") == cid and r.get("y") == 0 for r in drafts)
-        store.edit_table("drafts", cid, lambda r: ... if r.get("y") != 0 else {**store.val_of(r), part: (store.init_of("drafts", r) or {}).get(part) if v is None else v},
-                         [] if hit or v is None else [{"y": 0, part: v}], by, at)
-        return
-    # 2) 문단 하나: intro·form_N → y=0, qN·aN → y=N 행의 그 칸(화면 글에서 양식 머리는 뗌)
-    pt = store.part_of(part, cid)
-    if not pt:
-        raise ApiError(400, "없는 문단 이름")
-    text = None if b is None else str(b.get("text") if b.get("text") is not None else "")
-    if text is not None and pt["head"] and text.startswith(pt["head"]):
-        text = text[len(pt["head"]):]
-    hit = any(r.get("cid") == cid and r.get("y") == pt["y"] for r in drafts)
-    store.edit_table("drafts", cid, lambda r: ... if r.get("y") != pt["y"] else {**store.val_of(r), pt["field"]: (store.init_of("drafts", r) or {}).get(pt["field"]) if text is None else text},
-                     [] if hit or text is None else [{"y": pt["y"], pt["field"]: text}], by, at)
-
-
 @app.api_route("/api/cases/{cid}/{stage}", methods=["PUT", "DELETE"])
 @app.api_route("/api/cases/{cid}/{stage}/{part}", methods=["PUT", "DELETE"])
 async def edit_stage(req: Request, cid: str, stage: str, part: str | None = None):
@@ -694,15 +518,15 @@ async def edit_stage(req: Request, cid: str, stage: str, part: str | None = None
     at, by, ys = store.now_ms(), who["id"], None
     # 2) 단계별 저장
     if stage == "yoji" and put and not part:
-        ys = _edit_yoji(cid, b, by, at)
+        ys = edits.yoji(cid, b, by, at)
     elif stage == "scope" and put and not part:
-        v = {"level": b.get("relevance"), "route": b.get("group"), "work": b.get("work_items") or []}
+        v = {"level": b.get("relevance"), "route": b.get("group"), "work": store.work_text(b.get("work_items") or [])}   # work 칸은 AI와 같은 글 꼴
         store.edit_table("scope", cid, lambda r: {**store.val_of(r), **v}, [], by, at)
         store.drop_rows()                                  # 업무 갈래(group)가 바뀌었을 수 있음
     elif stage == "law" and put and not part:
-        _edit_law(cid, b, by, at)
+        edits.law(cid, b, by, at)
     elif stage == "draft" and part:
-        _edit_draft(cid, part, b, by, at)
+        edits.draft(cid, part, b, by, at)
     else:
         return err(404, "없는 API")
     # 3) 알림

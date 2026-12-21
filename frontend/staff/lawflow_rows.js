@@ -41,6 +41,7 @@
   // 관련 업무 줄: '업무 이름(짚은 원문) → 까닭' 을 ' / '로 이어 씀(scope.parse 그대로)
   function works(s) {
     if (!s || !s.work) return [];
+    if (Array.isArray(s.work)) return s.work.map(function (w) { return { name: String(w.name || "").trim(), quote: String(w.quote || "").trim(), why: String(w.why || "").trim() }; });  // 옛 저장분(목록 꼴)
     return s.work.split(/\s+\/\s+/).map(function (w) {
       var m = w.match(/^([^(]*)\((.*)\)\s*→\s*([\s\S]*)$/);
       return m ? { name: m[1].trim(), quote: m[2].trim(), why: m[3].trim() } : { name: w.trim(), quote: "", why: "" };
