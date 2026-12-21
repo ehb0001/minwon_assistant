@@ -15,9 +15,11 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 
 from . import events, flow, runner, store
+from .web import err, need_login, ok
 from .flow import DESK, G, ST, js_hash
 
 router = APIRouter()
+BACKUP = Path(os.environ["LAWFLOW_BACKUP"])                      # '상태 처음으로'가 복사해 올 처음 상태 DB
 COMPLAINTS = Path(os.environ.get("COMPLAINTS_FILE", ""))         # 민원 원문(시험 민원·담당자 답)
 REPEAT_DEMO = ["C070"]                                           # 반복 의심 시연용 개발 민원(시험 민원 목록에 같이 냄)
 
@@ -95,46 +97,38 @@ def seed_new(cid: str, now_ms: int) -> dict:
 
 
 
-def _main():
-    """main.py 도우미(로그인 확인·응답 꼴·처음 상태 폴더). main이 이 파일을 부르므로 부를 때 가져옴."""
-    from . import main
-    return main
-
-
 @router.post("/api/reset")
 async def reset(req: Request):
     """POST /api/reset — '상태 처음으로': 처음 상태 DB(.env LAWFLOW_BACKUP)를 지금 DB에 통째로 덮어씀.
     고친 값·다시 돌린 결과·진행상태·담당자·알림이 전부 그때로. 모든 계정에 돌아감 → 열린 연결 전부에 reset 알림.
     받는 값: 없음(로그인한 사람이면 누구나)
     출력: 성공 200 {ok: true, n: 민원 수} / 401 / 409(모델이 도는 중) / 500 {"error"}(백업 폴더 없음)"""
-    M = _main()
-    who = M.need_login(req)
+    who = need_login(req)
     if runner.running:
-        return M.err(409, "모델을 다시 돌리는 중이라 처음으로 돌릴 수 없어요(끝난 뒤에 다시)")
-    if not M.BACKUP.is_dir():
-        return M.err(500, f"백업 폴더가 없어요: {M.BACKUP}")
+        return err(409, "모델을 다시 돌리는 중이라 처음으로 돌릴 수 없어요(끝난 뒤에 다시)")
+    if not BACKUP.is_dir():
+        return err(500, f"백업 폴더가 없어요: {BACKUP}")
     # 1) 지금 DB를 지우고 처음 상태로 복사
     with store.LOCK:
         shutil.rmtree(store.DB, ignore_errors=True)
-        shutil.copytree(M.BACKUP, store.DB)
+        shutil.copytree(BACKUP, store.DB)
         store.reset_cache()
         store.state()                                  # 2) 덮어쓴 표로 다시 읽음
     events.recent.clear()                              # 3) 지난 알림을 다시 붙은 연결에 또 보내지 않게
     events.emit("reset", {"by": who["id"], "at": store.now_ms()}, lambda a: True)
-    return M.ok({"ok": True, "n": len(store.state()["items"])})
+    return ok({"ok": True, "n": len(store.state()["items"])})
 
 
 @router.get("/api/testset")
 async def testset(req: Request):
     """GET /api/testset — 민원 넣기 화면에서 고를 시험 민원(.env COMPLAINTS_FILE의 split=test) + 반복 의심 시연용 C070.
     받는 값: 없음 / 출력: 200 [{id, title, body, received_at("YYYY-MM-DD HH:MM")}](번호 차례) / 403 {"error": "고객소통처만"}"""
-    M = _main()
-    who = M.need_login(req)
+    who = need_login(req)
     if who["dept"] != flow.DESK:
-        return M.err(403, "고객소통처만")
+        return err(403, "고객소통처만")
     out = [{"id": r["id"], "title": r.get("title"), "body": r.get("body"), "received_at": str(r.get("received_at") or "")[:16]}
            for r in store.read_jsonl(COMPLAINTS) if r.get("split") == "test" or r.get("id") in REPEAT_DEMO]
-    return M.ok(sorted(out, key=lambda r: r["id"]))
+    return ok(sorted(out, key=lambda r: r["id"]))
 
 
 @router.get("/api/staff-answer/{cid}")
@@ -142,8 +136,7 @@ async def staff_answer(req: Request, cid: str):
     """GET /api/staff-answer/{cid} — 그 민원에 기관 담당자가 실제로 보낸 답(검토 화면 '담당자 답변(dev)' 창).
     찾기: DB 원답변 표 answers → 없으면 민원 원문 파일의 answer_full(같은 번호, 없으면 본문이 같은 민원 — 민원 넣기로 넣어 번호가 N…인 것)
     받는 값(경로): cid / 출력: 200 {cid, answer, notified_at, src(원래 민원 번호)} / 404 {"error": "담당자 답변 없음"}"""
-    M = _main()
-    M.need_login(req)
+    need_login(req)
     a = next((r for r in store.table("answers") if r.get("cid") == cid), None)
     o = None
     # 1) DB 원답변에 없으면 원문 파일에서(번호 → 본문)
@@ -153,7 +146,7 @@ async def staff_answer(req: Request, cid: str):
         o = next((r for r in src if r.get("id") == cid), None) or (next((r for r in src if str(r.get("body") or "").strip() == str(c.get("body") or "").strip()), None) if c else None)
     answer = (a and (a.get("answer") or a.get("answer_body"))) or (o and (o.get("answer_full") or o.get("answer_body"))) or ""
     if not answer:
-        return M.err(404, "담당자 답변 없음")
-    return M.ok({"cid": cid, "answer": answer, "notified_at": (a and a.get("notified_at")) or (o and o.get("notified_at")) or "", "src": o["id"] if o else cid})
+        return err(404, "담당자 답변 없음")
+    return ok({"cid": cid, "answer": answer, "notified_at": (a and a.get("notified_at")) or (o and o.get("notified_at")) or "", "src": o["id"] if o else cid})
 
 
