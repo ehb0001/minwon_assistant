@@ -36,7 +36,7 @@ export function setStageData(cid: string, tab: string, v: any) {
 const TO_SERVER: Record<string, (v: any) => [string, any]> = {
   // 요지: 화면 값 = [{y, summary, quotes:[{role, text, ord}]}] — y는 요지 번호(키) 그대로(다시 매기지 않음). 새 요지는 y 없이(서버가 매김). 번호가 하나도 없는 옛 저장분만 차례로
   "요지": (v) => ["yoji", { items: (v || []).map((x: any, i: number, a: any[]) => ({ y: x.y ?? (a.some((z: any) => z.y != null) ? null : i + 1), summary: x.summary, quotes: (x.quotes || []).map((q: any) => ({ role: q.role, text: q.text, ord: q.ord })) })) }],
-  "업무 판정": (v) => ["scope", { relevance: v.relevance, group: v.group, work_items: (v.work_items || []).map((w: any) => ({ name: w.name, quote: w.quote })) }],
+  "업무 판정": (v) => ["scope", { relevance: v.relevance, group: v.group, work_items: (v.work_items || []).map((w: any) => ({ name: w.name, quote: w.quote, why: w.why || "" })) }],  // 서버가 '이름(원문) → 까닭' 글로 저장(손대지 않은 업무의 AI 까닭은 남김)
   "법령": (v) => ["law", { sel: v.sel || {} }],
   // 초안 묶음 연결: 화면 값 = 묶음 차례대로 이은 요지 번호(없으면 null)
   "초안 연결": (v) => ["draft/links", { links: v || [] }],

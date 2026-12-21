@@ -366,8 +366,23 @@ def _weak_title(t: str) -> bool:
     return len(re.findall(r"[가-힣]", str(t))) <= 3 or bool(_WEAK_NAME.match(str(t).strip()))
 
 
-def _work_names(work: str | None) -> list[dict]:
-    """scope 표 work 칸('업무 이름(짚은 원문) → 까닭' / …)에서 업무 이름만 [{name}] (화면 lawflow_rows.js works의 name과 같음, 짚은 원문·까닭은 뺌)."""
+def work_text(items: list) -> str:
+    """담당자가 고친 관련 업무 [{name, quote, why?}] → scope 표 work 칸 글(AI가 쓰는 꼴 '이름(짚은 원문) → 까닭', ' / '로 이음).
+    work 칸은 늘 이 글 꼴로 둔다. 목록 그대로 저장하면 목록 셈(_work_names)과 화면(lawflow_rows.js works)이 글로 읽다가 깨진다."""
+    out = []
+    for w in items or []:
+        w = w if isinstance(w, dict) else {"name": w}
+        name, quote, why = (str(w.get(k) or "").strip() for k in ("name", "quote", "why"))
+        if name:
+            out.append(f"{name}({quote}) → {why}".rstrip() if quote or why else name)
+    return " / ".join(out)
+
+
+def _work_names(work: str | list | None) -> list[dict]:
+    """scope 표 work 칸('업무 이름(짚은 원문) → 까닭' / …)에서 업무 이름만 [{name}] (화면 lawflow_rows.js works의 name과 같음, 짚은 원문·까닭은 뺌).
+    옛 저장분에 목록 꼴([{name, quote}])이 남아 있어도 읽는다."""
+    if isinstance(work, list):
+        work = work_text(work)
     if not work:
         return []
     out = []

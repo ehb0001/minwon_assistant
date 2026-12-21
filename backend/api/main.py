@@ -696,7 +696,7 @@ async def edit_stage(req: Request, cid: str, stage: str, part: str | None = None
     if stage == "yoji" and put and not part:
         ys = _edit_yoji(cid, b, by, at)
     elif stage == "scope" and put and not part:
-        v = {"level": b.get("relevance"), "route": b.get("group"), "work": b.get("work_items") or []}
+        v = {"level": b.get("relevance"), "route": b.get("group"), "work": store.work_text(b.get("work_items") or [])}   # work 칸은 AI와 같은 글 꼴
         store.edit_table("scope", cid, lambda r: {**store.val_of(r), **v}, [], by, at)
         store.drop_rows()                                  # 업무 갈래(group)가 바뀌었을 수 있음
     elif stage == "law" and put and not part:
