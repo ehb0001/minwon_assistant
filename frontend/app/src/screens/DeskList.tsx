@@ -34,7 +34,7 @@ const DIMS: Dim[] = [
 ];
 const pass = (d: Dim, r: any, it: any, pick: string[] | undefined) => !pick || !pick.length || d.of(r, it).some((v) => pick.includes(v));
 
-export function DeskListScreen({ flow, role, which, q }: { flow: any; role: string; which: DeskListKey; q?: ListQuery }) {
+export function DeskListScreen({ flow, which, q }: { flow: any; role: string; which: DeskListKey; q?: ListQuery }) {
   const title = (DESK_LISTS.find(([k]) => k === which) || [which, which])[1];
   const sc = SCOPE[which];
   const [pick, setPick] = React.useState<ListQuery>(() => q || {});

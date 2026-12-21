@@ -87,7 +87,7 @@ const PAST_DIMS: Dim[] = [
   { k: "work", name: "소관 업무", of: (r) => { const w = [...worksOf(r)]; return w.length ? w : [NONE]; }, opts: () => [...WORKS.map(([k]) => k), NONE, QA] },
 ];
 const passPast = (d: Dim, r: any, it: any, pick: string[] | undefined) => !pick || !pick.length || d.of(r, it).some((v) => pick.includes(v));
-export function PastListScreen({ flow, role }: { flow: any; role: string }) {
+export function PastListScreen({ flow }: { flow: any; role: string }) {
   const all = usePastRows(flow), P = people();
   const [pick, setPick] = React.useState<Record<string, string[]>>({});
   const [find, setFind] = React.useState("");  // 12-16 사용자 1: 찾기 칸
@@ -117,7 +117,7 @@ export function PastListScreen({ flow, role }: { flow: any; role: string }) {
 }
 
 // 내 담당·부서 목록(로그인한 부서 사람): 지금 맡은 일(끝나지 않은 민원)만, 처리기한이 가까운 순. 줄을 누르면 검토 화면(부서 안쪽 화면은 나중, 12-11 사용자 1)
-export function OpenListScreen({ flow, role, which }: { flow: any; role: string; which: "mine" | "team" }) {
+export function OpenListScreen({ flow, which }: { flow: any; role: string; which: "mine" | "team" }) {
   const P = people(), owner = (r: any) => (flow.items[r.id] || {}).owner || null;
   const key = (r: any) => { const n = dueOf(flow, r); return n == null ? Infinity : n; };
   const [find, setFind] = React.useState("");  // 12-16 사용자 1: 찾기 칸

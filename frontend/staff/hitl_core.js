@@ -1,4 +1,4 @@
-// 사람 확인(HITL) 규칙(12-04 tasks/plan_1204.md). 화면 없이 도는 순수 함수 — hitl.js(화면)와 hitl.test.js가 같이 쓴다.
+// 사람 확인(HITL) 규칙(12-04 tasks/plan_1204.md). 화면 없이 도는 순수 함수 — 화면(frontend/app)이 쓴다.
 // 설계 원본: research_notes/판단 카드 설계 근거/0_카드설계.md + 7_반대검토.md 5절(권장 나눔, 0과 다르면 이쪽), 법정 요건: research_notes/민원 처리 요소/정답 정의_1204.md
 const HITL = (() => {
   const REF = /\s?\[(?:참고|자료|법)\s*\d+(?:\s*,\s*(?:참고|자료|법)?\s*\d+)*\]/g;

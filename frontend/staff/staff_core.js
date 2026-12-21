@@ -1,5 +1,5 @@
 // 담당자 화면의 할 일·기록 규칙(12-05 plan_1205 조각 1, 반대검토_1205 위험 3·4·9). 화면 없이 도는 순수 함수 —
-// 옛 화면(staff.js·hitl.js)과 새 화면(site/app)이 같이 부르고, staff_core.test.js·verify/audit/golden_todo_1205.py가 시험한다.
+// 옛 화면(staff.js·hitl.js)과 새 화면(site/app)이 같이 부른다.
 // 옮겨 온 곳: staff.js parse·findings·trail·log 레코드, hitl.js findings·dump·cases·기록 붙이기. 규칙 내용은 옮기며 바꾸지 않았다.
 // DOM·저장소·전역 상태는 인자로 받는다: ctx = { seen: 그 민원 확인 표시, contact: {dept,name,tel,mail}, hitl: 사람 확인 상태(없으면 null), ev, opened, meta, text, reasons, refv }.
 // 화면으로 가는 길(예전 go 함수)은 자료(goto: {to: "ev"|"body"|"none", …})로 돌려주고, 화면이 함수로 바꾼다.

@@ -1,4 +1,4 @@
-// 보낼 글 만들기(11-09 바퀴 4 리뷰 2). 화면(staff.js)과 시험(send.test.js)이 같이 쓰는 순수 함수.
+// 보낼 글 만들기(11-09 바퀴 4 리뷰 2). 화면이 쓰는 순수 함수(시험: send_tel.test.js).
 // 번호표([참고 1], [자료 2], [법 3], [참고 4, 참고 6])만 지우고, 지우면 안 되는 것이 남으면 막는다.
 const SEND_REFTAG = /[ \t]?\[(?:참고|자료|법)\s*\d+(?:\s*,\s*(?:참고|자료|법)?\s*\d+)*\]/g;
 // 대괄호 밖에 새어 나온 담당자용 판단 문장(11-09 실무자 역추적 P0). 규칙은 여기 따로 두지 않고 원본 pipeline/draft.py INTERNAL을 받는다
@@ -10,7 +10,7 @@ function setSendRules(r) {
   SEND_LEGAL = r && r.legal ? Object.fromEntries(Object.entries(r.legal).map(([k, v]) => [k, new RegExp(v)])) : null;  // 50장: 원본 pipeline/legal_check.SCREEN
 }
 
-// 50장(11-22, 조사 5장 1~2순위): 법정 요건·막다른 답. pipeline/legal_check.screen()과 같은 판정(send.test.js가 맞대 봄).
+// 50장(11-22, 조사 5장 1~2순위): 법정 요건·막다른 답. 옛 pipeline/legal_check.screen()과 같은 판정.
 // answers: 요지 순서대로 답 칸 글, 돌려줌 [{rule, y, must, hit}]. 막는 것은 R2(요청 거부인데 구제절차 없음) 하나, 나머지는 표시만.
 function legalChecks(answers, whole, outOfScope) {
   const S = SEND_LEGAL; if (!S) return [];

@@ -1,5 +1,5 @@
 // 12-01 어긋남 점검: 연락처 칸 [전화]와 가림 표시 [전화]가 같은 글자라 다른 기관 번호 자리에 담당자 번호가 묻지 않고 들어갔다.
-// 실행: /opt/conda/bin/node site/staff/send_tel.test.js  (문장은 이 시험을 위해 지은 것)
+// 실행: /opt/conda/bin/node frontend/staff/send_tel.test.js  (문장은 이 시험을 위해 지은 것)
 const assert = require("assert");
 const S = require("./send.js");
 S.setSendRules({ internal: "담당자용입니다" });

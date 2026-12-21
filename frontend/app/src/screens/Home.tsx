@@ -212,9 +212,11 @@ export function DeskHome({ flow, role }: { flow: any; role: string }) {
                 <dl key={g} aria-label={g} data-due-group={g} className="flex flex-col gap-4 rounded-md border border-line px-4 py-3.5">
                   {rows.map((row) => (
                     <div key={row[0]} data-cell={row[0]}>
-                      <a href={to("status", row[3])} className={`-mx-2 -my-1 flex items-baseline justify-between gap-3 px-2 py-1 ${HIT}`}>
-                        <dt className="text-sm text-g800">{row[0]}</dt>
-                        <dd className={`text-[1.75rem] font-semibold leading-none tabular-nums ${row[2] && row[1] ? "text-red-ink" : row[1] ? "text-g900" : "text-g400"}`}>{row[1]}</dd>
+                      <a href={to("status", row[3])} className={`-mx-2 -my-1 flex items-center justify-between gap-3 px-2 py-1 ${HIT}`}>
+                        {/* 12-21 사용자 1: 이름과 숫자를 세로 가운데로 맞춤(이름이 두 줄이 돼도 숫자가 위로 붙지 않게) */}
+                        <dt className="min-w-0 text-sm leading-snug text-g800">{row[0]}</dt>
+                        {/* 12-21 사용자 1: 칸이 좁으면 숫자(169)가 16/9로 갈라지던 것 → 숫자는 줄바꿈·줄어듦 없이, 이름만 줄바꿈 */}
+                        <dd className={`shrink-0 whitespace-nowrap text-[1.75rem] font-semibold leading-none tabular-nums ${row[2] && row[1] ? "text-red-ink" : row[1] ? "text-g900" : "text-g400"}`}>{row[1]}</dd>
                       </a>
                     </div>
                   ))}

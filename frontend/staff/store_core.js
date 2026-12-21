@@ -1,5 +1,5 @@
 // 담당자 화면 저장 층(12-05 plan_1205 조각 2, 반대검토_1205 위험 4·11·13). 화면 없이 돈다 — DOM도 React도 모른다.
-// 새 화면(site/app)이 useSyncExternalStore로 구독하고, node 시험(store_core.test.js)·골든 맞대기(verify/audit/golden_payload_1205.*)가 같은 함수를 부른다.
+// 새 화면(site/app)이 useSyncExternalStore로 구독한다.
 // 지키는 것:
 //  - 옛 화면(staff.js·hitl.js·demo_flow.js)이 쓰는 localStorage 키와 꼴을 그대로 읽고 쓴다(KEYS). 옛 화면과 새 화면이 같은 브라우저 기록을 이어 쓴다.
 //  - 판단 기록은 동작 함수(decide·fill·submit·copy …)에서 한 번만 붙인다. 구독자·갱신 함수 안에서는 붙이지 않는다(StrictMode 두 번 돎, 위험 4-2).
