@@ -12,6 +12,7 @@ backend/lawflow/data/past_stock.jsonl
 *.pem
 # 빌드·의존성·캐시
 node_modules/
+node_modules
 dist/
 *.tsbuildinfo
 __pycache__/

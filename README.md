@@ -156,7 +156,7 @@ python -m lawflow.run --input ../db/source/complaints_masked.jsonl --ids C001,C0
 
 | 경로 | 하는 일 | 화면에서 |
 |---|---|---|
-| `GET /api/accounts` · `POST /api/login` · `GET /api/me` · `POST /api/logout` | 계정 목록, 로그인(쿠키 `sid`), 지금 사람, 로그아웃 | 로그인 창. 로그인하면 역할에 맞는 홈으로 간다 |
+| `GET /api/accounts` · `POST /api/login` · `GET /api/me` · `POST /api/logout` | 계정 목록, 로그인(쿠키 `sid`), 지금 사람, 로그아웃 | 로그인 전에는 메인 화면 본문에 "로그인이 필요합니다"만 뜬다. 왼쪽 아래 계정 칸에서 로그인하면 페이지를 다시 열어 그 사람 자료를 받는다 |
 | `GET /api/boot` | 조문 원문 모음·답변 양식·보내기 규칙·부서 목록(민원 글 없음) | 로그인 뒤 한 번 받는다 |
 | `GET /api/flow` | 내가 볼 수 있는 민원의 흐름 상태(진행상태·부서·담당자·기한, 글 없음) | 메뉴 숫자, 대시보드 진행 현황·부서별 현황·기한, 홈 상자가 이것으로 정해진다 |
 | `GET /api/rows?list=inbox\|status\|due\|past\|mine\|team` | 그 목록에 드는 민원의 요약 행(제목·접수·기한·소관 업무 등). 어느 민원이 드는지는 서버가 정한다 | 목록 화면을 열 때 받는다. 흐름이 바뀌면 `&only=ids`로 번호만 다시 받고, 새로 든 행만 `?cids=`로 더 받는다 |

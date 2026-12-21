@@ -12,9 +12,19 @@ import { Button } from "@/components/ui/button";
 import { store, useSnap } from "@/lib/staff";
 import { inboxFilter } from "@/lib/inboxFilter";
 import { Dev } from "@/dev/Dev";
-import { loginAndReload } from "@/screens/Login";
 
 type Account = { id: string; name: string; dept: string };
+
+/** POST /api/login {id} → 성공이면 페이지를 다시 열어(main.tsx boot) 그 사람이 볼 수 있는 자료만 받음. 반환: 실패 까닭 글 또는 null */
+async function loginAndReload(id: string): Promise<string | null> {
+  try {
+    const r = await fetch("/api/login", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: String(id || "").trim().toLowerCase() }) });
+    if (!r.ok) return r.status === 404 || r.status === 400 ? "없는 아이디예요" : `서버가 받지 않았어요(${r.status})`;
+  } catch { return "서버에 연결하지 못했어요"; }
+  location.hash = "#/inbox"; location.reload();
+  return null;
+}
 
 export function Profile() {
   const snap = useSnap();
