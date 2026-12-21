@@ -6,7 +6,7 @@
 - `app/`: React 19 + Vite + Tailwind 4 + TypeScript. `npm run dev`(개발 서버, `/api`를 `BACKEND_URL`, 기본 `http://127.0.0.1:8774`로 넘김) · `npm run build`(→ `app/dist`, 백엔드가 같은 주소 `/`에 붙여 냄).
   - `src/App.tsx`: 주소(`#/…`)와 역할(고객소통처·부서)에 따라 화면을 고른다. 주소 꼴은 `src/lib/route.ts`.
   - `src/screens/`: 화면 하나씩(`Home` 고객소통처 대시보드, `Inbox` 부서 목록, `DeskList` 고객소통처 목록, `Review` 검토, `Past` 지난 민원, `Intake` 민원 넣기, `Gate` 없는 민원·열람 권한 없음 안내).
-  - `src/components/`: 검토 화면 조각(단계 창 `CaseViews`, 초안 `DraftSheet`, 다시 돌리기 `Rerun`, 상태 단추 `FlowActs`, 알림 `Bell` 등). `components/ui`는 shadcn 기본 부품.
+  - `src/components/`: 검토 화면 조각(단계 창 `CaseViews` — 창마다 파일은 `components/case/`(common·basic·law·past·kb·check), 화면들은 `CaseViews`에서 가져옴, 초안 `DraftSheet`, 다시 돌리기 `Rerun`, 상태 단추 `FlowActs`, 알림 `Bell` 등). `components/ui`는 shadcn 기본 부품.
   - `src/lib/staff.ts`: 아래 `staff/` 전역(`STAFF_STORE`, `FLOW`)을 React에 잇는 곳(`useSyncExternalStore`). 규칙을 여기서 다시 쓰지 않는다.
   - `src/dev/`: 시연·개발 전용(`Dev` 꼬리표, 상태 처음으로, 민원 넣기 목록, 기관 실제 답 비교). 운영으로 옮길 때 통째로 뺀다. 화면에 붙은 시연 표시는 `<Dev`, `(dev)`, `data-dev`로 찾는다. 시연용 화면 코드는 이 폴더에만 더한다.
 - `staff/`: 화면 없이 도는 규칙 파일(classic script, 전역 변수). 빌드 때 사본 없이 그대로 복사되고 node 시험도 같은 파일을 본다.
@@ -25,5 +25,5 @@
 - node·npm이 `PATH`에 없으면 설치된 곳(예 conda의 `bin`)을 `PATH`에 넣고 돌린다.
 
 ## 점검
-- `cd app && npx tsc --noEmit -p .` (화면 코드를 고쳤을 때)
+- `cd app && npx tsc --noEmit -p tsconfig.app.json` (화면 코드를 고쳤을 때). `-p .`는 `tsconfig.json`이 `files: []`라 아무것도 검사하지 않는다
 - `node --check staff/<파일>.js`, 보낼 글 규칙을 고쳤으면 `node --test staff/send_tel.test.js`
