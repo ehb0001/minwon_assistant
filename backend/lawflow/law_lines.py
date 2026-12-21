@@ -180,12 +180,3 @@ def pick_lines(arts: dict) -> dict:
     return {"yoji": yoji, "log": {"model": c["model"], "prompt": f"{c['prompt']}:{p[1]},{c['annex_prompt']}:{ap[1]}", "cost": cost, "secs": secs}}
 
 
-def materials(lines: dict, j: str) -> list[dict]:
-    """초안 재료: 요지 j의 고른 줄(조 줄·별표 줄)을 고른 조 → 가리킴 조 차례로. [{law, art, line, label}]."""
-    y, out = lines["yoji"][j], []
-    for r in (y["main"], y["ref"]):
-        if not r: continue
-        out += [{"law": x["law"], "art": x["art"], "line": x["line"], "label": x.get("label")} for x in r["lines"]]
-        for a in r["annex"]:
-            out += [{"law": a["law"], "art": f"별표 {a['annex']}", "line": x["line"], "label": x.get("label")} for x in a["lines"]]
-    return out

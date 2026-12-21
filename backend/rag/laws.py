@@ -44,14 +44,6 @@ def parent(law: str) -> str | None:
             base = n[: -len(suf)]; return base if base in laws() else None
     return None
 
-def ladder(a: dict) -> list[dict]:
-    """조문 글에 '법 제n조'(시행령·시행규칙에서 위 법을 가리킴)가 있으면 그 조문을 돌려준다(깊이 1)."""
-    p = parent(a["law"]); out = []
-    if not p: return out
-    for m in re.finditer(r"(?<![가-힣])법\s*제(\d+)조(의\d+)?", a["text"]):
-        x = article(p, m.group(1) + (m.group(2) or ""))
-        if x and x not in out: out.append(x)
-    return out
 
 _bm = None
 def search(query: str, k: int = 5) -> list[dict]:
@@ -62,25 +54,6 @@ def search(query: str, k: int = 5) -> list[dict]:
     if _bm is None: _bm = BM25Okapi([toks(a["law"] + " " + a["title"] + " " + a["text"]) for a in arts()])
     s = _bm.get_scores(toks(query)); A = arts()
     return [A[i] for i in sorted(range(len(A)), key=lambda i: -s[i])[:k]]
-
-
-@lru_cache(None)
-def _cited_index() -> dict:
-    """역참조: (법률 이름, 조) → 그 조를 '법 제n조'로 인용하는 시행령·시행규칙 조문들."""
-    idx = {}
-    for a in arts():
-        p = parent(a["law"])
-        if not p: continue
-        for m in re.finditer(r"(?<![가-힣])법\s*제(\d+)조(의\d+)?", a["text"]):
-            idx.setdefault((p, m.group(1) + (m.group(2) or "")), []).append(a)
-    return idx
-
-def cited_by(a: dict) -> list[dict]:
-    """법률 조문을 인용하는 아래 규정(시행령·시행규칙) 조문. 결정적(코드)으로 사다리를 아래로 따라간다."""
-    seen, out = set(), []
-    for x in _cited_index().get((NORM(a["law"]), a["no"]), []):
-        if x["key"] not in seen: seen.add(x["key"]); out.append(x)
-    return out
 
 
 # --- 판 고르기(CONSTRAINTS 18.1 ⑤, 11-10): LAW_DIR/versions/_index.json = {NORM(이름): [{시행일, 종료일, file}]} ---
@@ -94,8 +67,6 @@ def _ver_doc(file: str):
     d = json.loads(Path(Path(LAWDIR) / "versions" / file).read_text(encoding="utf-8"))
     return d, {norm_no(a["no"]): a for a in d["articles"]}
 
-def has_versions(law: str) -> bool:
-    return NORM(re.sub(r"[「」｢｣『』]", "", law)) in _vers()
 
 def versions(law: str) -> list[dict]:
     return _vers().get(NORM(re.sub(r"[「」｢｣『』]", "", law)), [])

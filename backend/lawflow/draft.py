@@ -106,17 +106,6 @@ def settle(p: dict, ys: list[dict], allowed: dict) -> list[str]:
     return v
 
 
-def sentences(a: str) -> list[str]:
-    """답변 글 a를 문장으로 나눈다. 문장 끝 줄 번호 '[1-2][1-3]'은 그 문장에 붙여 둔다(줄 번호 뒤에서 끊음)."""
-    # 12-16: 마침표(+ 끝 줄 번호) 뒤에서만 끊음. 전에는 ']' 뒤에서도 끊어 문장 앞 '[1-16]에 따라 …'(draft_s11)가 두 토막이 되어
-    #  '줄 번호 없는 문장'으로 잘못 걸렸음
-    out, pos = [], 0
-    for m in re.finditer(rf"\.(?:\[{NO}\])*(?=\s|$)", a):
-        out.append(a[pos:m.end()].strip()); pos = m.end()
-    out.append(a[pos:].strip())
-    return [s for s in out if s]
-
-
 MENT = re.compile(r"「\s*([^」]+?)\s*」\s*(시행령|시행규칙)?\s*(제\d+조(?:의\d+)?)|(?:같은 ?법|동법)\s*(시행령|시행규칙)?\s*(제\d+조(?:의\d+)?)")
 
 

@@ -158,7 +158,6 @@ const HITL = (() => {
   const settles = (value) => value === "맞음" || value === "고침";  // 복사·제출을 막지 않는 결정. 틀림·모름은 남음
 
   // ── 고칠 안 줄(7 고칠 것 1): 적용 / 무시(사유). 법령 이름 불명은 무시 못 함(memoQ '오류는 무시 못 함') ──
-  const LAYER = { "시행령": "시행령", "시행규칙": "시행규칙", "법": "" };
   function fixes(r, text) {
     const out = [];
     (r.fact || []).forEach((x) => x.f.forEach((g) => {

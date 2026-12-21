@@ -25,7 +25,6 @@ TABLES = {  # 단계 → 그 단계가 채우는 표(steps는 모든 단계가 �
     "input": ["complaints"], "yoji": ["yoji", "quotes"], "scope": ["scope"], "past": ["past_picks"], "kb": ["kb"], "roots": ["roots"],
     "arts": ["arts"], "lines": ["lines", "refs", "annexes"], "draft": ["drafts", "checks"],
 }
-REVIEWS = "reviews"  # 검토 표(화면이 씀): {cid, stage, target, pick, fix, note, by, at} — cid+stage+target당 한 행, 다시 쓰면 덮어씀
 _LOCK = threading.Lock()  # run.py가 민원 여럿을 스레드로 돌림: 표 파일 고쳐 쓰기를 한 번에 하나씩
 
 
