@@ -144,11 +144,12 @@ const STAFF_STORE = (() => {
     const hv = (cid) => practicing(cid) ? { ...st.hitl, prac: st.prac, dec: { ...st.hitl.dec, [cid]: st.prac.dec } } : { ...st.hitl, prac: st.prac };
     const role = () => (st.flow && st.flow.role) || "담당자";
     // 12-09 사용자 1: 연락처 입력 칸·'내 연락처' 할 일은 뺌. 로그인했으면 계정의 부서·이름으로 채움(전화·메일은 계정에 없어 비움)
-    function contactNow() {
-      const u = st.flow && st.flow.user, a = u && accounts().find((x) => x.id === u);
-      return a ? { dept: a.dept, name: a.name.replace(a.dept + " ", ""), tel: "", mail: "" } : st.contact;
+    // 12-21 사용자 1: 초안 연락처 칸([담당 부서]·[담당자])은 본 사람이 아니라 그 민원 담당자(flow owner) 계정으로. 담당자가 없으면 빈칸 그대로
+    function contactOf(cid) {
+      const u = ((st.flow && st.flow.items) || {})[cid], o = u && u.owner, a = o && accounts().find((x) => x.id === o);
+      return a ? { dept: a.dept, name: a.name.replace(a.dept + " ", ""), tel: "", mail: "" } : { dept: "", name: "", tel: "", mail: "" };
     }
-    const findCtx = (cid) => ({ seen: st.seen[cid] || {}, contact: contactNow(), hitl: hv(cid) });
+    const findCtx = (cid) => ({ seen: st.seen[cid] || {}, contact: contactOf(cid), hitl: hv(cid) });
     const findings = (cid) => CO.findings(text(cid), row(cid), findCtx(cid));
     const box = (k, cid) => (st.hitl[k][cid] = st.hitl[k][cid] || {});
     const stBox = (cid, y) => (box("st", cid)[y] = box("st", cid)[y] || { picks: {}, prov: {}, ed: {} });
@@ -450,7 +451,7 @@ const STAFF_STORE = (() => {
     // 확정 전 남은 표시(부서가 낸 글에 남은 빈칸·연락처 칸 등). 막지는 않음 — 확인창을 거쳐 '남은 채 확정'
     const confirmView = (cid) => {
       const x = st.flow.items[cid] || {}, t = x.sub && x.sub.text; if (t == null) return null;
-      const r = SEND()(t, contactNow()), f = CO.findings(t, row(cid), findCtx(cid)).filter((y) => y.must).map((y) => y.label);
+      const r = SEND()(t, contactOf(cid)), f = CO.findings(t, row(cid), findCtx(cid)).filter((y) => y.must).map((y) => y.label);
       return { left: [...new Set([...f, ...r.left])], check: r.left };
     };
     A.confirm = async (cid, o = {}) => {  // o.force: 남은 표시 확인창에서 '남은 채 확정'을 고름
@@ -516,6 +517,7 @@ const STAFF_STORE = (() => {
     };
     A.voteRef = (cid, key, t) => { const m = { ...(st.refv[cid] || {}) }; if (m[key] === t) delete m[key]; else m[key] = t; st.refv[cid] = m; return done(commit("refv")); };
     A.markStaleTold = (cid) => { const s = st.stale[cid]; if (!s || s.told) return { ok: true }; s.told = true; return done(commit("stale")); };
+    A.contactOf = (cid) => contactOf(cid);  // 화면 초안 창이 연락처 칸을 채울 때
     A.setContact = (field, v) => { if (!(field in KEYS.contact)) return fail("없는 칸"); st.contact[field] = String(v || "").trim(); return done(commit("contact")); };
     A.setUi = (k, v) => { if (!(k in KEYS.ui)) return fail("없는 칸"); st.ui[k] = v; return done(commit("ui")); };
     // 12-11 사용자 1: 계정을 바꾸면 사람별 화면 기억(접힘·보기·배치·사용법 본 표시 등)만 비움. 흐름·글·기록은 계정끼리 같이 쓰는 값이라 그대로
@@ -532,7 +534,7 @@ const STAFF_STORE = (() => {
     }
     A.copy = async (cid, o = {}) => {  // o.force: 남은 일 확인창에서 '그래도 복사'를 고름. o.reasons: 체크해 둔 '안 씀' 까닭(옛 화면은 복사 때도 #why 체크 값을 실음)
       const b = saveBlocked(); if (b) return fail(b);
-      const t = text(cid), r = SEND()(t, contactNow()), all = findings(cid).filter((x) => x.must), f = all.map((x) => x.label);
+      const t = text(cid), r = SEND()(t, contactOf(cid)), all = findings(cid).filter((x) => x.must), f = all.map((x) => x.label);
       const hard = [...all.filter((x) => x.duty).map((x) => x.label), ...r.left.filter((x) => /규칙을 못 받음/.test(x))];
       if (hard.length) return { ok: false, hard, error: `복사할 수 없어요. 먼저 마칠 것: ${hard.join(", ")}` };
       const left = [...new Set([...f, ...r.left])];
@@ -544,7 +546,7 @@ const STAFF_STORE = (() => {
     // 보내기 전 화면이 그리는 값(12-05 조각 5, 읽기만): 보낼 글(sendableText 그대로)과 copy가 쓰는 같은 갈래.
     // hard = copy가 막는 것(책임 할 일·규칙 못 받음), left = 확인창에 뜨는 것, blocked = hard 수 또는 저장 실패. copy 동작은 바꾸지 않는다
     const sendView = (cid) => {
-      const t = text(cid), r = SEND()(t, contactNow()), all = findings(cid).filter((x) => x.must);
+      const t = text(cid), r = SEND()(t, contactOf(cid)), all = findings(cid).filter((x) => x.must);
       const hard = [...all.filter((x) => x.duty).map((x) => x.label), ...r.left.filter((x) => /규칙을 못 받음/.test(x))];
       const left = [...new Set([...all.map((x) => x.label), ...r.left])];
       return { text: r.text, check: r.left, hard, left, saveBlocked: saveBlocked(), edited: t !== (row(cid).draft || "") };
@@ -553,7 +555,7 @@ const STAFF_STORE = (() => {
     // 책임 할 일은 제출 때 이미 막았으므로 여기서는 보낼 글 검사(send.js left)만 본다: 규칙 못 받음은 막고, 나머지는 확인창('남은 채 복사')
     const finalView = (cid) => {
       const x = st.flow.items[cid] || {}, t = x.final && x.final.text; if (t == null) return null;
-      const r = SEND()(t, contactNow()), hard = r.left.filter((l) => /규칙을 못 받음/.test(l));
+      const r = SEND()(t, contactOf(cid)), hard = r.left.filter((l) => /규칙을 못 받음/.test(l));
       return { text: r.text, check: r.left, hard, left: [...new Set(r.left)], saveBlocked: saveBlocked(), guide: !!x.final.guide, same: t === text(cid) };
     };
     A.copyFinal = async (cid, o = {}) => {
@@ -608,7 +610,7 @@ const STAFF_STORE = (() => {
       if (snap) return snap;
       const next = {};
       SLICES.forEach((s) => { next[s] = dirty.has(s) || !(s in prev) ? freeze(clone(st[s]) ?? null) : prev[s]; });
-      dirty.clear(); prev = next; snap = Object.freeze({ ...next, contact: freeze(clone(contactNow())), role: role(), user: (st.flow && st.flow.user) || null });
+      dirty.clear(); prev = next; snap = Object.freeze({ ...next, role: role(), user: (st.flow && st.flow.user) || null });
       return snap;
     }
 

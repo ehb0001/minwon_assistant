@@ -1,6 +1,7 @@
 // 검토 화면(#/review/:cid). 본문을 같은 창 둘로(Panes) — 창마다 목차(원문·요지·업무 판정·법령·참고 자료·과거 민원·초안·검토)를 골라 봄.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import * as React from "react";
+import { TriangleAlertIcon } from "lucide-react";
 import { TopBar } from "@/components/TopBar";
 import { Panes } from "@/components/Panes";
 import { StaffAnswerView } from "@/dev/StaffAnswer";
@@ -87,6 +88,19 @@ export function ReviewScreen({ cid, locked }: { cid: string; locked?: boolean })
   const [notice, setNotice] = React.useState<ExtNotice>(null);
   React.useEffect(() => { setExtOpen(false); setNotice(null); }, [cid]);
   const rerun = useRerun(cid, ((r || {}).lf || {}).steps, setNotice);  // 다시 돌리는 단계(DB steps status) → 창 덮개
+  // 12-21 사용자 1: 반복·악성 의심은 제목 뒤 표지로도 — 아래 띠는 x로 닫을 수 있고(이 민원 보는 동안만), 표지를 누르면 다시 펼침
+  const rp = ((r || {}).lf || {}).repeat || null;
+  const isRepeat = !!(rerun.held || (rp && rp.held));
+  const isAbuse = !!(rp && (rp.abuse || []).length);
+  const [shut, setShut] = React.useState<{ repeat?: boolean; abuse?: boolean }>({});
+  React.useEffect(() => { setShut({}); }, [cid]);
+  const flag = (on: boolean, k: "repeat" | "abuse", name: string) => on ? (
+    <button type="button" key={k} onClick={() => setShut((x) => ({ ...x, [k]: false }))} data-case-flag={k}
+      title={shut[k] ? "눌러서 경고 띠 다시 보기" : name} aria-label={shut[k] ? `${name}, 경고 띠 다시 보기` : name}
+      className="flex shrink-0 items-center gap-1 self-center rounded border border-[#f3d9b1] bg-[#fff6ea] px-1.5 py-0.5 text-xs font-semibold text-g900 hover:bg-[#fdebd3]">
+      <TriangleAlertIcon aria-hidden className="size-3.5 text-[#d9822b]" />{name}
+    </button>) : null;
+  const flags = isRepeat || isAbuse ? <>{flag(isRepeat, "repeat", "반복 의심")}{flag(isAbuse, "abuse", "악성 의심")}</> : null;
   const ext = React.useMemo(() => ({ open: () => { if (!canExtend(snap.flow, snap.role, cid)) return false; setExtOpen(true); return true; } }), [snap.flow, snap.role, cid]);
 
   const kind = (snap.hitl.kind || {})[cid] ?? 0;
@@ -114,7 +128,7 @@ export function ReviewScreen({ cid, locked }: { cid: string; locked?: boolean })
   return (
     <ExtContext.Provider value={ext}>
     <div className="flex h-full min-h-0 flex-col">
-      <TopBar r={r} right={<DueBox cid={cid} flow={snap.flow} role={snap.role} due={due} open={extOpen} setOpen={setExtOpen} onNotice={setNotice} locked={locked} act={act} tool={mayEdit && <RerunButton cid={cid} run={rerun} onNotice={setNotice} edited={{ yoji: tabEd["요지"], scope: tabEd["업무 판정"], roots: tabEd["법령"], past: tabEd["과거 민원"], draft: (snap.edits[cid] || {}).at || undefined }} />} />} />
+      <TopBar r={r} flags={locked ? null : flags} right={<DueBox cid={cid} flow={snap.flow} role={snap.role} due={due} open={extOpen} setOpen={setExtOpen} onNotice={setNotice} locked={locked} act={act} tool={mayEdit && <RerunButton cid={cid} run={rerun} onNotice={setNotice} edited={{ yoji: tabEd["요지"], scope: tabEd["업무 판정"], roots: tabEd["법령"], past: tabEd["과거 민원"], draft: (snap.edits[cid] || {}).at || undefined }} />} />} />
       {locked ? (
         <main className="flex min-h-0 flex-1 items-center justify-center bg-g50 p-10" data-no-access="">
           <div className="max-w-md text-center">
@@ -124,8 +138,8 @@ export function ReviewScreen({ cid, locked }: { cid: string; locked?: boolean })
         </main>
       ) : (<>
       <FlowLine key={cid} cid={cid} flow={snap.flow} role={snap.role} notice={notice} setNotice={setNotice} />
-      <RepeatLine cid={cid} rp={((r || {}).lf || {}).repeat || null} desk={isDesk(snap.role)} run={rerun} onNotice={setNotice} />{/* 12-13 사용자 1: 반복 의심 민원 경고·AI 이어서 돌리기(고객소통처) */}
-      <AbuseLine rp={((r || {}).lf || {}).repeat || null} />{/* 12-17 사용자 1: 악성 의심(낱말 목록) */}
+      {shut.repeat ? null : <RepeatLine cid={cid} rp={rp} desk={isDesk(snap.role)} run={rerun} onNotice={setNotice} onClose={() => setShut((x) => ({ ...x, repeat: true }))} />}{/* 12-13 사용자 1: 반복 의심 민원 경고·AI 이어서 돌리기(고객소통처) */}
+      {shut.abuse ? null : <AbuseLine rp={rp} onClose={() => setShut((x) => ({ ...x, abuse: true }))} />}{/* 12-17 사용자 1: 악성 의심(낱말 목록) */}
       {snap.error ? (
         <p role="alert" className="border-b border-g300 px-6 py-2 text-sm font-medium text-red-ink">
           저장하지 못했어요(브라우저 저장 공간).{" "}
@@ -145,9 +159,9 @@ export function ReviewScreen({ cid, locked }: { cid: string; locked?: boolean })
         : k === "법령" ? <LawView r={rL} />
         : k === "참고 자료" ? <KbView r={r} />
         : k === "과거 민원" ? <PastView r={r} />
-        : k === "초안" ? <DraftSheet bare cid={cid} r={r} text={store.text(cid)} focusY={null} selBlank={null} contact={snap.contact || {}}
+        : k === "초안" ? <DraftSheet bare cid={cid} r={r} text={store.text(cid)} focusY={null} selBlank={null} contact={store.contactOf(cid)}
             editedAt={(snap.edits[cid] || {}).at || null} onSave={(t) => store.setText(cid, t)} onGoY={() => {}}
-            yojis={yojiList} links={linkEd ?? r.draft_links ?? null} onLinks={(l) => setStageData(cid, "초안 연결", l)} readOnly={!mayEdit} />
+            out={rW.group === "업무 외"} yojis={yojiList} links={linkEd ?? r.draft_links ?? null} onLinks={(l) => setStageData(cid, "초안 연결", l)} readOnly={!mayEdit} />
         : k === "검토" ? <CheckView cid={cid} />
         : k === "담당자 답변" ? <StaffAnswerView cid={cid} />
         : null)} />

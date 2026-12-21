@@ -64,7 +64,7 @@ export function SaveLog({ flow, role, trigger }: { flow: any; role: string; trig
     <>
       {trigger({ onClick: () => setOpen(true), disabled: !flow.user, title: flow.user ? undefined : "로그인하면 열려요" })}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-[40rem] p-7 sm:max-w-[40rem]" data-save-log-panel="">
+        <DialogContent className="max-w-[40rem] grid-cols-[minmax(0,1fr)] p-7 sm:max-w-[40rem]" data-save-log-panel="">{/* 12-21: 그리드 칸이 긴 제목(한 줄 고정) 폭만큼 늘어 창 밖으로 넘치던 것 — 칸을 창 폭에 묶음 */}
           <DialogHeader>
             <DialogTitle className="text-lg text-g900">기록 내려받기</DialogTitle>
             <DialogDescription className="text-sm leading-[1.7] text-g800">내려받을 민원을 고르세요. 볼 수 있는 민원만 나옵니다. 세 판(AI 초안·부서 제출안·최종안)과 판단 기록이 JSON 파일 하나로 이 컴퓨터에 저장됩니다.</DialogDescription>
@@ -73,7 +73,7 @@ export function SaveLog({ flow, role, trigger }: { flow: any; role: string; trig
             : rows === false ? <p className="py-6 text-sm text-[#c4332b]">목록을 불러오지 못했어요. 다시 열어 주세요.</p>
             : !list.length ? <p className="py-6 text-sm text-g700">볼 수 있는 민원이 없어요.</p>
             : (
-              <div className="mt-1 rounded-md border border-line">
+              <div className="mt-1 min-w-0 rounded-md border border-line">
                 <label className="flex items-center gap-2.5 border-b border-line bg-[#f6f7f9] px-3 py-2 text-sm font-medium text-g900">
                   <Checkbox checked={all} onCheckedChange={() => setSel(all ? new Set() : new Set(list.map((r) => r.cid)))} aria-label="모두 고르기" />
                   모두 고르기 <span className="text-xs font-normal text-g700 tabular-nums">{sel.size}/{list.length}건</span>

@@ -26,6 +26,7 @@ type Props = {
   yojis?: { y: number; summary: string }[];  // 지금 요지(보이는 차례)
   links?: (number | null)[] | null;           // 묶음 차례대로 이은 요지 번호(없으면 AI 그대로: 묶음 k ↔ 요지 k)
   onLinks?: (links: (number | null)[]) => void;
+  out?: boolean;  // 12-21 사용자 1: 업무 외 민원 — 요지 안 이음 경고 안 띄움
   readOnly?: boolean;  // 12-12: 고칠 권한 없음 — '수정' 단추 없이 보기·전체 복사만
 };
 
@@ -77,7 +78,7 @@ function marksOf(raw: string, blanksHere: any[]): Mark[] {
   return out.sort((x, y) => x.a - y.a);
 }
 
-export function DraftSheet({ cid, r, text, focusY, selBlank, contact, editedAt, onSave, onGoY, editReq, bare, yojis = [], links, onLinks, readOnly }: Props) {
+export function DraftSheet({ cid, r, text, focusY, selBlank, contact, editedAt, onSave, onGoY, editReq, bare, yojis = [], links, onLinks, readOnly, out }: Props) {
   const [all, setAll] = React.useState<string[] | null>(null);
   const lines: any[] = React.useMemo(() => SC.parse(all && bare ? flat(all) : text), [text, all, bare]);  // 수정 중엔 고치는 칸 기준(묶음 옮기기·더하기가 바로 보이게)
   const orig = React.useMemo(() => (r.draft || "").split("\n") as string[], [r.draft]);
@@ -135,7 +136,7 @@ export function DraftSheet({ cid, r, text, focusY, selBlank, contact, editedAt, 
   };
   const gone = link.map((y, k) => (y != null && !yset.has(y) ? k + 1 : 0)).filter(Boolean);  // 지워진 요지에 이은 묶음
   const yLabel = (y: number) => { const i = yojis.findIndex((z) => z.y === y); return i < 0 ? "" : `요지 ${i + 1}`; };
-  const lone = yojis.filter((y) => !link.includes(y.y));  // 어느 묶음에도 안 이은 요지
+  const lone = out ? [] : yojis.filter((y) => !link.includes(y.y));  // 어느 묶음에도 안 이은 요지(12-21 사용자 1: 업무 외 민원은 질문·답 묶음이 없으니 안 셈)
   // 12-12 사용자 1: 묶음 다루기는 '수정' 중에만 — 고치는 칸(all)과 연결(pend)만 바꾸고, 저장을 눌러야 넘어감
   const ops = bare && all && onLinks ? {
     move: (k: number, d: -1 | 1) => { const x = splitBlocks(all), j = k + d; if (j < 0 || j >= x.blocks.length) return;
@@ -259,7 +260,7 @@ export function DraftSheet({ cid, r, text, focusY, selBlank, contact, editedAt, 
           if (m.raw.startsWith("(")) { pos = m.b; return; }
           const v = contact[CT[m.raw]];
           out.push(v ? <span key={k} className="text-g800">{v}</span>
-            : <span key={k} className="text-g700 underline decoration-g400 decoration-dotted decoration-[0.0938rem] underline-offset-4" title="로그인한 계정의 부서·이름으로 채워져요">{m.raw}</span>);
+            : <span key={k} className="text-g700 underline decoration-g400 decoration-dotted decoration-[0.0938rem] underline-offset-4" title="담당자가 정해지면 그 담당자의 부서·이름으로 채워져요">{m.raw}</span>);
         } else out.push(<span key={k} data-cut="" className="text-g700 line-through" title="내부용 문장이에요. 보내기 전에 지워 주세요">{m.raw}</span>);
         pos = m.b;
       });

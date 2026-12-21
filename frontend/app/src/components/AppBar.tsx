@@ -20,13 +20,13 @@ import { Dev } from "@/dev/Dev";
 import { ResetFlow } from "@/dev/ResetFlow";
 
 // 사용법(조각 8, 반대검토 #29): 처음 한 번 저절로 뜨지 않고 메뉴 아래 '사용법'에서만 연다
-const GUIDE: [string, string][] = [
-  ["받은 민원", "위 '할 일' 상자에서 가장 급한 것부터 처리해요. 왼쪽 진행 단계·소관 사업 숫자를 누르면 그 민원만 걸러 보여요."],
-  ["검토: 시작", "원문을 먼저 읽고 민원인이 물은 것을 직접 센 뒤 AI가 잡은 물음과 맞춰요. 그다음 우리 일인지(소관)와 처리기간 종류를 정해요."],
-  ["검토: 요지마다", "요지 답의 주장마다 어디서 왔는지(조문·지난 답·AI가 씀)와 AI 검사 결과가 보여요. 결론 문장은 받쳐 주는 원문 구절을 직접 골라요. 그다음 맞음·고침·틀림·모름 중 하나를 골라요."],
-  ["검토: 보내기 전", "남은 일을 마치고 '보낼 글 복사' 또는 '초안 제출'을 눌러요. 판단마다 누가·언제·무엇을 보고 정했는지 기록이 남고, 복사는 기록이 남은 뒤에 돼요."],
-  ["확정(고객소통처)", "부서가 낸 글은 이 화면에서 고치지 않아요. 남은 표시를 본 뒤 최종 확정하거나 보완 요청으로 돌려보내요."],
-  ["연습", "검토 화면 위 '더 보기'에서 '연습(심은 오류 찾기)'을 고르면 초안에 오류 하나를 심어요. 연습 판단은 기록·환류에 들어가지 않아요."],
+const GUIDE: [string, string][] = [  // 12-21 사용자 1: 지금 흐름(DB 서버·lawflow)에 맞게 다시 씀. 원본은 docs/담당자_사용법.md
+  ["처리 흐름", "새로 들어옴 → 부서 배정 → 담당자 배정 → 답변 작성 → 제출 → 승인 → 답변됨 순서로 가요. 배정·제출·보완 요청·확정은 사람만 하고, 누가 언제 했는지 DB에 남아요."],
+  ["고객소통처", "새 민원을 열어 '부서 배정'으로 부서를 정해요. 업무 외 민원은 '안내 확정'으로 끝내요. 부서가 낸 초안은 읽고 '보완 요청'(메모 필수) 또는 '최종 확정'을 고르고, 회신을 보냈으면 '답변됨으로'를 눌러요. AI 결과는 고치지 않고 읽기만 해요."],
+  ["부서 담당자", "'민원 담당하기'로 내 담당을 만들어요. 우리 일이 아니면 '반려하기'로 고객소통처에 돌려보내요. 확인과 수정을 마치면 '초안 제출'을 누르고, 보완 요청이 오면 메모를 보고 고쳐 다시 내요."],
+  ["검토 화면", "창 둘에 원문·요지·업무 판정·법령·참고 자료·과거 민원·초안·검토 가운데 하나씩 골라 나란히 봐요. 보통 왼쪽에 원문이나 법령, 오른쪽에 초안을 둬요."],
+  ["AI 결과 고치기", "요지·업무 판정·법령 창 아래에서 고쳐요. 고치면 그 결과를 쓴 다음 단계 창 위에 주황 알림이 뜨고, 제목 줄 '모델 돌리기'로 그 단계부터 다시 돌리면 사라져요. 내가 맡아 처리 중인 민원만 고칠 수 있어요."],
+  ["초안", "'수정'을 눌러 고쳐요. 빈칸이나 확인 필요가 남은 문단은 주황, AI가 쓴 그대로인 답은 파란 세로줄이에요. 범위를 좁히는 조문, 다른 기관 소관, 직접 확인해야 아는 사실은 꼭 다시 봐요."],
 ];
 
 function RailButton({ icon: Icon, children, ...rest }: { icon: React.ComponentType<{ className?: string }>; children: React.ReactNode } & React.ButtonHTMLAttributes<HTMLButtonElement> & Record<`data-${string}`, string | undefined>) {
@@ -44,7 +44,7 @@ function Guide() {
       <PopoverTrigger asChild><RailButton icon={CircleHelpIcon} data-guide-open="">사용법</RailButton></PopoverTrigger>
       <PopoverContent side="right" align="end" className="w-[27.5rem] space-y-2.5 p-5" data-guide="">
         <p className="text-base font-semibold text-g900">이 화면은 이렇게 쓰시면 돼요</p>
-        <p className="text-sm leading-[1.6] text-g800">AI가 먼저 나간 과거 답변과 법령을 찾아 답변 초안을 써 두었어요. 담당자는 확인하고 고친 뒤 복사해서 국민신문고에 붙여 넣어요. 고친 내용은 이 PC의 브라우저에 저장돼요.</p>
+        <p className="text-sm leading-[1.6] text-g800">AI가 민원의 요지를 잡고 법령·참고 자료·과거 민원을 찾아 답변 초안을 써 두었어요. 담당자가 확인하고 고친 뒤 제출하면 고객소통처가 확정해요. 고친 내용은 서버에 저장돼 다른 사람도 같은 것을 봐요.</p>
         <dl className="space-y-1.5">
           {GUIDE.map(([k, t]) => (<div key={k}><dt className="text-xs font-semibold text-g900">{k}</dt><dd className="text-sm leading-[1.6] text-g800">{t}</dd></div>))}
         </dl>

@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 type Props = {
   r: { id: string; title: string; body?: string }; due?: string;
   right?: React.ReactNode;  // 12-09 제목 줄 오른쪽(기한 칸)
+  flags?: React.ReactNode;  // 12-21 제목 바로 뒤 표지(반복·악성 의심) — 아래 띠를 닫아도 남음
   steps?: Step[]; cur?: string; left?: Record<string, unknown[]>;  // 12-09 두 창 틀: 단계 칸·이전·다음은 안 씀(없으면 안 그림)
   go?: (k: string) => void; prev?: (() => void) | null; next?: () => void; nextName?: string;
   block?: { name: string; items: string[] } | null;  // '다음'을 눌렀는데 지금 단계가 안 끝남: 넘어가지 않고 남은 일을 보임
@@ -19,7 +20,7 @@ type Props = {
 
 // 위 줄: 민원 번호·제목·처리기한 | "요지 3 / 9", 단계 칸(번호 순, 누르면 그 단계), 이전·다음
 // 다음 = 지금 단계를 마쳤으면 번호 순 다음 안 끝난 단계, 안 마쳤으면 넘어가지 않고 '아직 끝나지 않았어요'와 남은 일(12-05 사용자)
-export function TopBar({ r, due, right, steps, cur, left, go, prev, next, nextName, block, practice, pick }: Props) {
+export function TopBar({ r, due, right, flags, steps, cur, left, go, prev, next, nextName, block, practice, pick }: Props) {
   const ys = (steps || []).filter((s) => s.kind === "y"), st = (steps || []).find((s) => s.key === cur);
   const label = !st ? "" : st.kind === "y" ? `요지 ${st.y} / ${ys.length}` : st.name;
   const done = (s: Step) => s.kind !== "send" && !((left || {})[s.key] || []).length;
@@ -28,6 +29,7 @@ export function TopBar({ r, due, right, steps, cur, left, go, prev, next, nextNa
       <div className="flex min-w-0 flex-1 items-baseline gap-3">
         <span className="shrink-0 text-xs font-semibold text-g700">{r.id}</span>
         <h1 className="truncate text-lg font-semibold text-g900" title={titleAttr(r)}><CaseTitle title={r.title} body={r.body} /></h1>
+        {flags}
         {due && !right ? <span className="shrink-0 text-xs text-g700">처리기한 <span className="font-semibold text-g900">{due}</span></span> : null}
         {pick ? <CasePicker flow={pick.flow} role={pick.role} cid={pick.cid} to="review" /> : null}
         {practice ? (practice.on

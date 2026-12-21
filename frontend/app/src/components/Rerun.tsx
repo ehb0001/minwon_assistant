@@ -4,7 +4,7 @@
 // 범위: 본줄은 이어진 구간(시작~끝)만, 갈래(업무 판정·과거 민원)는 따로 켬. 손으로 고친 단계가 있으면 그 윗단계는 고를 수 없음(사용자 1) — 고친 단계 자체는 고를 수 있되 덮어써짐을 알림.
 // 개발 서버(DEPT_API)면 진짜로 돌림(POST …/rerun, 도는 상태는 DB steps status). 묶음(file://)은 가상: 몇 초 뒤 끝난 것으로 치고 내용은 옛 결과 그대로. 단계 설명은 나중에 채움(틀만).
 import * as React from "react";
-import { TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -67,7 +67,10 @@ const ORDER: Key[] = ["yoji", "scope", "past", "kb", "roots", "arts", "lines", "
 const fromSteps = (steps: any[] | undefined): RunState => {
   const o: Partial<Record<Key, St>> = {};
   (steps || []).forEach((x) => { if ((x.status === "wait" || x.status === "run") && x.stage in NAME) o[x.stage as Key] = x.status; });
-  return Object.keys(o).length ? o : null;
+  // 12-21: 서버 알림은 단계를 '마칠' 때만 와서, 실린 표에선 다음 단계가 아직 wait(run.py가 run으로 바꾸는 건 그 뒤). 단계는 차례로 도니 도는 것이 없으면 맨 앞 wait를 도는 중으로 봄
+  const ks = ORDER.filter((k) => o[k]);
+  if (ks.length && !ks.some((k) => o[k] === "run")) o[ks[0]] = "run";
+  return ks.length ? o : null;
 };
 
 // 지난 다시 돌리기에서 실패한 단계(steps status fail, 도는 차례대로)
@@ -102,7 +105,9 @@ export function useRerun(cid: string, steps: any[] | undefined, onNotice: (n: Ex
         return;
       }
       const label = ordered(cur.current).map((k) => NAME[k]).join("·");
-      if (x.status === "stage") onNotice({ head: `${NAME[x.stage as Key] || x.stage} 단계를 마쳤습니다.`, text: "" });
+      // 12-21 사용자 1: 찾는 단계(과거 민원·참고 자료·법령 뿌리·조·줄)는 '○○ 검색을 마쳤습니다'
+      const SEARCH: string[] = ["past", "kb", "roots", "arts", "lines"];
+      if (x.status === "stage") onNotice({ head: `${NAME[x.stage as Key] || x.stage} ${SEARCH.includes(x.stage) ? "검색을" : "단계를"} 마쳤습니다.`, text: "" });
       if (x.status === "done") onNotice({ head: `${label ? label + " 단계를 " : ""}모두 마쳤습니다.`, text: "" });
       if (x.status === "error") onNotice({ head: "모델 돌리기가 실패했습니다. 마치지 못한 단계는 전의 결과 그대로입니다(처음 돌린 민원이면 비어 있음).", text: x.error || "" });
       // 결과는 저장 층이 같은 알림의 part로 끼움(store.applyPart) → steps가 바뀌면 위 효과가 덮개를 맞춤
@@ -117,14 +122,12 @@ export function useRerun(cid: string, steps: any[] | undefined, onNotice: (n: Ex
 export const covers = (k: string, st: RunState) => ordered(st).some((s) => TABS[s].includes(k));
 
 /** 점 셋이 . → .. → ... 차례로 늘어남(움직임 줄이기를 켠 사람에게는 ...로 멈춤). 자리 폭은 늘 같아 글이 흔들리지 않음 */
-function Dots() {
-  const still = typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const [n, setN] = React.useState(still ? 3 : 1);
+function Dots() {  // 12-21 사용자 1: 움직임 줄이기 설정과 상관없이 . → .. → ... 되풀이(1초마다)
+  const [n, setN] = React.useState(1);
   React.useEffect(() => {
-    if (still) return;
-    const t = window.setInterval(() => setN((x) => (x % 3) + 1), 500);
+    const t = window.setInterval(() => setN((x) => (x % 3) + 1), 1000);  // 12-21 사용자 1: 1초마다
     return () => window.clearInterval(t);
-  }, [still]);
+  }, []);
   return <span aria-hidden className="inline-block w-[1.2em] text-left">{".".repeat(n)}</span>;
 }
 
@@ -138,7 +141,7 @@ export function RunCover({ k, st }: { k: string; st: RunState }) {
     <div role="status" aria-live="polite" data-run-cover={k} className="absolute inset-0 z-20 flex items-center justify-center bg-white px-6">
       <div className="text-center">{/* 12-21 사용자 1: 반투명 덮개·도는 원 대신 본문 자리에 안내 한 줄 */}
         <p className="text-lg font-semibold tracking-[-0.02em] text-g900">
-          {now ? <>{NAME[head]} 단계를 돌리는 중입니다<Dots /></> : <>{NAME[head]} 단계 차례를 기다리는 중입니다</>}
+          {now ? <>{NAME[head]} 단계를 돌리는 중입니다<Dots /></> : <>{NAME[head]} 단계 차례를 기다리는 중입니다<Dots /></>}
         </p>
         <p className="mt-2 text-sm text-g700">단계를 마치면 여기에 새 결과가 바로 보입니다.</p>
       </div>
@@ -195,7 +198,7 @@ export function RerunButton({ cid, onNotice, edited, run }: { cid: string; onNot
 
   return (
     <>
-      <Button variant="outline" size="sm" disabled={running} onClick={() => setOpen(true)} data-rerun-open="">{running ? "돌리는 중…" : "모델 돌리기"}</Button>
+      <Button variant="outline" size="sm" disabled={running} onClick={() => setOpen(true)} data-rerun-open="">{running ? <>돌리는 중<Dots /></> : "모델 돌리기"}</Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-[53.75rem] p-7 sm:max-w-[53.75rem]" data-rerun-panel="">
           {open ? <Panel runs={runs} edited={edited} failed={run.failed} onCancel={() => setOpen(false)} onGo={go} /> : null}
@@ -302,12 +305,22 @@ function Doc({ k, edited, runs }: { k: Key; edited: Runs; runs: Runs }) {
 }
 
 
+/** 띠 오른쪽 x: 이 민원을 보는 동안만 띠를 접음(제목 뒤 표지는 남음) */
+function CloseX({ onClose, what, push = true }: { onClose?: () => void; what: string; push?: boolean }) {
+  if (!onClose) return null;
+  return (
+    <button type="button" onClick={onClose} aria-label={`${what} 띠 닫기`} title="닫기" className={cn(push && "ml-auto", "flex size-6 shrink-0 items-center justify-center rounded text-g700 hover:bg-[#f6e3c6] hover:text-g900")}>
+      <XIcon aria-hidden className="size-4" />
+    </button>
+  );
+}
+
 // ── 악성 의심 민원(12-17 사용자 1) ──
 //  lawflow repeat.py가 제목+본문에 prompts/abuse_words.json 낱말(욕설·비하·협박 등)이 있으면 repeat 표 그 민원 행 abuse에 적음(모델 없음).
 //  표시만 함(AI는 멈추지 않음). 데이터에 악성 라벨이 없어 맞는지 잰 적 없는 낱말 검사라 '의심'으로만 씀
 type Abuse = { kind: string; word: string };
 /** rp = r.lf.repeat(DB repeat 표 행), abuse가 비었으면 null */
-export function AbuseLine({ rp }: { rp: { abuse?: Abuse[] } | null }) {
+export function AbuseLine({ rp, onClose }: { rp: { abuse?: Abuse[] } | null; onClose?: () => void }) {
   const xs = (rp && rp.abuse) || [];
   if (!xs.length) return null;
   const kinds = [...new Set(xs.map((x) => x.kind))];
@@ -319,6 +332,7 @@ export function AbuseLine({ rp }: { rp: { abuse?: Abuse[] } | null }) {
         {kinds.join("·")} 표현: {xs.map((x) => `‘${x.word}’`).join(", ")}
         <span className="text-g700"> · 낱말 목록으로 찾은 것이라 원문을 확인하세요</span>
       </span>
+      <CloseX onClose={onClose} what="악성 의심 민원" />
     </div>
   );
 }
@@ -328,7 +342,7 @@ export function AbuseLine({ rp }: { rp: { abuse?: Abuse[] } | null }) {
 //  반복·악성 민원은 고객소통처가 맡는다는 가정 → 제목 아래 줄에 경고와 비슷한 민원 바로가기, 고객소통처에게만 'AI 이어서 돌리기'(확인창 뒤 요지부터 일곱 단계)
 type Hit = { cid: string; j: number };
 /** rp = r.lf.repeat(DB repeat 표 행 {hits, held}), desk = 고객소통처인가, run = useRerun 결과. 반복 의심이 아니면 null */
-export function RepeatLine({ cid, rp, desk, run, onNotice }: { cid: string; rp: { hits?: Hit[]; held?: boolean } | null; desk: boolean; run: ReturnType<typeof useRerun>; onNotice: (n: ExtNotice) => void }) {
+export function RepeatLine({ cid, rp, desk, run, onNotice, onClose }: { cid: string; rp: { hits?: Hit[]; held?: boolean } | null; desk: boolean; run: ReturnType<typeof useRerun>; onNotice: (n: ExtNotice) => void; onClose?: () => void }) {
   const [ask, setAsk] = React.useState(false);
   const hits = run.held || (rp && rp.held ? rp.hits || [] : null);
   if (!hits) return null;
@@ -357,6 +371,7 @@ export function RepeatLine({ cid, rp, desk, run, onNotice }: { cid: string; rp: 
         {done ? null : <span className="text-g700"> · AI를 돌리지 않았습니다</span>}
       </span>
       {can ? <Button size="sm" variant="outline" className="ml-auto" onClick={() => setAsk(true)} data-repeat-resume="">AI 이어서 돌리기</Button> : null}
+      <CloseX onClose={onClose} what="반복 의심 민원" push={!can} />
       <Dialog open={ask} onOpenChange={setAsk}>
         <DialogContent showCloseButton={false} className="max-w-[30rem]" data-repeat-ask="">
           <DialogHeader>
